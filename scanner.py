@@ -64,6 +64,8 @@ FONDSEN = {
     "HDLV.MI": ("Invesco Euro Stoxx High Dividend", 0), "QDVG.DE": ("iShares S&P 500 Health Care", 0),
     "5J50.DE": ("iShares Global Aerospace and Defence", 1), "AMG.AS": ("AMG Critical Materials", 5),
     "BRK-B": ("Berkshire Hathaway", 5), "VZ": ("Verizon", 5), "EOSE": ("Eos Energy", 5),
+    "NKT.CO": ("NKT", 5), "LEU": ("Centrus Energy", 5), "ARCAD.AS": ("Arcadis", 5),
+    "PRCT": ("PROCEPT BioRobotics", 5), "UMI.BR": ("Umicore", 5),
 }
 # Sectoren voor aandelen die niet in het voorstel zitten.
 OVERIGE_SECTOREN = {
@@ -75,11 +77,12 @@ OVERIGE_SECTOREN = {
     "TSLA": "Luxe en duurzame consumptie", "DIS": "Luxe en duurzame consumptie",
     "NFLX": "Luxe en duurzame consumptie", "UBER": "Luxe en duurzame consumptie",
     "OR.PA": "Dagelijkse consumptie", "ULVR.L": "Dagelijkse consumptie",
+    "NKT.CO": "Industrie", "LEU": "Energie", "ARCAD.AS": "Industrie", "PRCT": "Zorg", "UMI.BR": "Grondstoffen",
 }
 WISSEL = ["USD", "GBP", "CHF", "DKK", "SEK"]
 # Afwijkende noteringsmunt.
 MUNT_PER_SYMBOOL = {}
-MUNT = {"AS": "EUR", "DE": "EUR", "PA": "EUR", "MC": "EUR", "MI": "EUR",
+MUNT = {"BR": "EUR", "AS": "EUR", "DE": "EUR", "PA": "EUR", "MC": "EUR", "MI": "EUR",
         "SW": "CHF", "CO": "DKK", "ST": "SEK", "L": "GBP"}
 
 
@@ -148,6 +151,64 @@ def historie(data, tickers, vandaag):
         r = c.reindex(c.index.union(punten)).ffill().reindex(punten)
         koersen[t] = [None if pd.isna(x) else float(f"{x:.5g}") for x in r]
     return dict(d=[f"{d:%Y-%m-%d}" for d in punten], p=koersen)
+
+
+# Tabblad Toekomst: met de hand geschreven. Pas STAND aan als je de teksten bijwerkt.
+STAND = "26-12-2026"
+TOEKOMST = [
+    dict(t="NKT.CO", zoek="NKT", beurs="Kopenhagen", thema="Het stroomnet moet op de schop",
+         komt="Windparken op zee, verbindingen tussen landen en een groeiende stroomvraag vragen om duizenden kilometers hoogspanningskabel.",
+         rol="NKT maakt en legt die kabels. Eind september stond er voor 12,4 miljard euro aan hoogspanningsorders open, ongeveer 70% voor verbindingen tussen netten en 30% voor wind op zee.",
+         volg="Uitbreiding van de fabriek in Karlskrona, verwacht in het tweede kwartaal van 2027.",
+         risico="Kapitaalintensief: de vrije kasstroom was tot en met september negatief (-468 miljoen euro). Er lopen mededingingszaken.",
+         bron=[["Kwartaalbericht Q3 2026", "https://investors.nkt.com/files/Public/23044/4426667/nkt-interim-report-q1-q3-2026.pdf"]]),
+    dict(t="LEU", zoek="Centrus", beurs="New York", thema="Comeback van kernenergie",
+         komt="Meer stroomvraag en nieuwe, kleinere reactoren vragen om verrijkt uranium. Het Westen wil daarvoor minder afhankelijk zijn van Rusland.",
+         rol="Centrus bouwt in de VS eigen verrijkingscapaciteit, ook voor de speciale brandstof voor nieuwe reactortypes, met een toekenning van 900 miljoen dollar van het Amerikaanse energieministerie.",
+         volg="De opbouw van de centrifuges. Het doel is 96 cascades in 2033, mits er extra investeringen komen.",
+         risico="Veel hangt nog van de bouw, financiering en overheidssteun af. Een hoge verwachting zit snel in de koers, dus reken op grote schommelingen.",
+         bron=[["Plan uitbreiding", "https://www.prnewswire.com/news-releases/centrus-accelerates-uranium-enrichment-buildout-targets-deployment-of-cascades-13-years-ahead-of-schedule-302958747.html"],
+               ["Kwartaalcijfers Q2 2026", "https://www.sec.gov/Archives/edgar/data/0001065059/000162828026053433/ex991-10q2026_08x05.htm"]]),
+    dict(t="ARCAD.AS", zoek="Arcadis", beurs="Amsterdam", thema="Water en aanpassen aan het klimaat",
+         komt="Overheden en bedrijven moeten investeren in waterbeheer, dijken, energienetten en nieuwe fabrieken.",
+         rol="Arcadis ontwerpt en begeleidt zulke projecten. In het derde kwartaal groeide de orderinstroom organisch met 11,9%, met sterke vraag in energie en water en grote opdrachten voor chipfabrieken.",
+         volg="Het plan voor 2027-2029: gemiddelde enkelcijferige groei per jaar en hogere marges.",
+         risico="De groei is bescheiden (4,3% in Q3). Architectuur, vooral in Canada, loopt zwak.",
+         bron=[["Kwartaalbericht Q3 2026", "https://www.globenewswire.com/news-release/2026/10/28/3389863/0/en/arcadis-q3-2026-trading-update-accelerating-growth-and-improved-profitability.html"]]),
+    dict(t="PRCT", zoek="PROCEPT", beurs="Nasdaq", thema="Vergrijzing en robots in de operatiekamer",
+         komt="Meer ouderen betekent meer prostaatklachten, en ziekenhuizen willen ingrepen die voorspelbaar en herhaalbaar zijn.",
+         rol="PROCEPT maakt een robot die bij een vergrote prostaat weefsel met een waterstraal verwijdert. In Q3 groeide de omzet met 18% en het aantal ingrepen in de VS met ongeveer 22%.",
+         volg="Uitkomsten van het WATER IV-onderzoek bij prostaatkanker, verwacht in de eerste helft van 2027.",
+         risico="Nog verliesgevend (26,5 miljoen dollar in Q3) en afhankelijk van één techniek. Een tegenvallend onderzoek kan hard aankomen.",
+         bron=[["Kwartaalcijfers Q3 2026", "https://www.sec.gov/Archives/edgar/data/0001588978/000158897826000036/prct_q32026earningsrelease.htm"]]),
+    dict(t="UMI.BR", zoek="Umicore", beurs="Brussel", thema="Schaarse metalen terugwinnen",
+         komt="Europa wil kritieke metalen minder importeren en meer uit afval en reststromen halen.",
+         rol="Umicore wint edelmetalen en andere metalen terug en investeert 450 miljoen euro in zijn raffinaderij in Hoboken. De EU heeft dit als strategisch project aangewezen.",
+         volg="Vergunningen en de verbouwing tussen 2027 en 2030.",
+         risico="Resultaten hangen aan metaalprijzen. De uitzonderlijk goede eerste helft van 2026 herhaalt zich volgens het bedrijf niet. Er verdwijnen tot 350 banen.",
+         bron=[["Bericht investering", "https://www.umicore.com/en/media/newsroom/umicore-to-invest-450-million-euros-for-growth/"]]),
+]
+
+
+def toekomst(data, vandaag, haal_nieuws, info):
+    """Vaste teksten, aangevuld met beurswaarde en recent nieuws."""
+    uit = []
+    for item in TOEKOMST:
+        kaart = dict(item, waarde=None, nieuws=[])
+        try:
+            i = info(item["t"]) or {}
+            waarde, munt = i.get("marketCap"), i.get("currency")
+            if waarde and munt and munt != "EUR":
+                koers = data[f"EUR{munt}=X"]["Close"].dropna()
+                waarde = waarde / koers.iloc[-1]
+            if waarde:
+                kaart["waarde"] = round(float(waarde) / 1e9, 1)
+            termen = [r"(?i:\b" + re.escape(kaart["zoek"]) + r")"]
+            kaart["nieuws"] = [n for n in haal_nieuws(item["t"]) if over_bedrijf(n[1], termen)]
+        except Exception:
+            pass
+        uit.append(kaart)
+    return uit
 
 
 def fundamenteel(info):
@@ -439,6 +500,9 @@ dialog{max-height:92vh;overflow-y:auto}
 #lijngrafiek .punt,#kruis circle{fill:var(--accent);stroke:var(--surface);stroke-width:2}
 #kruis line{stroke:var(--muted);stroke-width:1}
 
+.thema h4{font-size:.85rem;margin:14px 0 2px;color:var(--accent)}
+.thema p{overflow-wrap:break-word}
+
 /* handel */
 .rsi{flex:none;text-align:right}
 .rsi .num{font-size:2.2rem;color:var(--c)}
@@ -450,8 +514,8 @@ label{display:block;font-size:.85rem;font-weight:600;margin-top:14px}
 .verdict{margin-top:8px;font-weight:600;color:var(--c);min-height:24px}
 
 nav{position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line);padding:8px 12px calc(8px + env(safe-area-inset-bottom));z-index:5}
-nav div{max-width:600px;margin:0 auto;display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-nav button{border:0;background:none;color:var(--muted)}
+nav div{max-width:600px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+nav button{border:0;background:none;color:var(--muted);padding-left:2px;padding-right:2px;font-size:.85rem}
 nav button[aria-selected=true]{background:color-mix(in srgb,var(--accent) 15%,transparent);color:var(--ink)}
 dialog{border:0;padding:20px 16px calc(20px + env(safe-area-inset-bottom));width:100%;max-width:560px;margin:auto auto 0;border-radius:24px 24px 0 0;background:var(--surface);color:var(--ink)}
 dialog::backdrop{background:#04141888}
@@ -504,6 +568,12 @@ footer{color:var(--muted);font-size:.8rem;margin-top:28px}
     <div id="log"></div>
   </section>
 
+  <section id="tab-toekomst" role="tabpanel">
+    <h2>Waar het heen gaat</h2>
+    <p class="hint" id="stand"></p>
+    <div id="toekomst"></div>
+  </section>
+
   <section id="tab-handel" role="tabpanel">
     <h2>Handelskandidaten</h2>
     <p class="hint">Voor enkele dagen, niet voor één dag. Verkoop bij een slot boven het 5-daags gemiddelde. Niet getest op rendement.</p>
@@ -516,6 +586,7 @@ footer{color:var(--muted);font-size:.8rem;margin-top:28px}
 <nav aria-label="Onderdelen"><div role="tablist">
   <button role="tab" data-tab="inleg">Inleg</button>
   <button role="tab" data-tab="portefeuille">Portefeuille</button>
+  <button role="tab" data-tab="toekomst">Toekomst</button>
   <button role="tab" data-tab="handel">Handel</button>
 </div></nav>
 
@@ -973,6 +1044,24 @@ function logboek() {
   }).reverse().join('') + '</div></details>';
 }
 
+/* toekomst */
+function toekomst() {
+  el('stand').textContent = 'Vijf kleinere beursbedrijven bij ontwikkelingen die eraan komen. Eigen selectie, geen advies en geen score. Teksten van ' + D.stand + '; alleen koersen en nieuws verversen dagelijks.';
+  el('toekomst').innerHTML = D.toekomst.map(function (k) {
+    var h = D.hist.p[k.t], n = D.hist.d.length - 1, jaar = null, x = K[k.t];
+    if (h && n > 0) { var i = beginIndex('1j'); if (h[i] && h[n]) jaar = 100 * (h[n] / h[i] - 1); }
+    var f = [];
+    if (x) f.push(['Koers', EUR2.format(x.p)]);
+    if (jaar !== null) f.push(['1 jaar', plus(jaar, pct), kleur(jaar)]);
+    if (k.waarde) f.push(['Beurswaarde', '€ ' + String(k.waarde).replace('.', ',') + ' mld']);
+    var deel = function (kop, tekst) { return '<h4>' + kop + '</h4><p>' + esc(tekst) + '</p>'; };
+    return '<article class="card thema"><h3>' + esc(k.thema) + '</h3><p class="meta">' + esc((x ? x.n : k.zoek) + ', ' + k.beurs) + (st && st.pos[k.t] ? ', heb je al' : '') + '</p>' +
+      deel('Wat komt eraan', k.komt) + deel('De rol van dit bedrijf', k.rol) + deel('Om te volgen', k.volg) + deel('Wat kan misgaan', k.risico) +
+      facts(f) + '<details><summary>Bronnen</summary><ul>' + k.bron.map(function (b) { return '<li><a href="' + esc(b[1]) + '" target="_blank" rel="noopener">' + esc(b[0]) + '</a></li>'; }).join('') + '</ul></details>' +
+      nieuws(k.nieuws) + koopknop(k.t, x ? x.n : k.zoek, '') + '</article>';
+  }).join('');
+}
+
 /* handel */
 function handel() {
   if (!D.handel.length) { el('handel').innerHTML = leeg('Vandaag geen kandidaten. Niets doen is prima.'); return; }
@@ -998,12 +1087,12 @@ function zone(input) {
   o.textContent = r[1];
 }
 
-function toon() { balans(); wereld(); btc(); voorstel(); resultaatKaart(); grafiek(); posities(); verdeling(); logboek(); }
+function toon() { balans(); wereld(); btc(); voorstel(); resultaatKaart(); grafiek(); toekomst(); posities(); verdeling(); logboek(); }
 
 /* tabbladen */
 function kies(naam) {
   document.body.dataset.tab = naam;
-  ['inleg', 'portefeuille', 'handel'].forEach(function (n) { el('tab-' + n).hidden = n !== naam; });
+  ['inleg', 'portefeuille', 'toekomst', 'handel'].forEach(function (n) { el('tab-' + n).hidden = n !== naam; });
   document.querySelectorAll('[data-tab]').forEach(function (b) { if (b.tagName === 'BUTTON') b.setAttribute('aria-selected', b.dataset.tab === naam); });
   try { sessionStorage.setItem('tab', naam); } catch (e) {}
 }
@@ -1373,7 +1462,9 @@ def pagina(data, vandaag, haal_cijfers=cijferdatums, haal_nieuws=haal_nieuwsberi
 
     hist = historie(data if lang is None else lang, list(koersen), vandaag)
 
-    gegevens = dict(hist=hist, koersen=koersen, dag=f"{vandaag:%d-%m-%Y}", iso=vandaag.isoformat(), meldingen=meldingen, gemist=gemist,
+    vooruit = toekomst(data, vandaag, haal_nieuws, info)
+
+    gegevens = dict(toekomst=vooruit, stand=STAND, hist=hist, koersen=koersen, dag=f"{vandaag:%d-%m-%Y}", iso=vandaag.isoformat(), meldingen=meldingen, gemist=gemist,
                     handel=handel, kandidaten=kandidaten, fund=fund, wereld=wereld,
                     btc=btc_signaal(data[BTC], vandaag) if BTC in data else None,
                     fundOk=any(f["score"] is not None for f in fund.values()))
