@@ -121,6 +121,28 @@ def verloop(c):
                 j=sinds(c[c.index < begin_maand.replace(month=1)]))
 
 
+def historie(data, tickers, vandaag):
+    """Koersen in euro voor de grafiek: per dag (13 maanden), per week (5 jaar), daarvoor per maand."""
+    reeksen = {t: c for t in tickers if (c := naar_euro(data, t, vandaag)) is not None}
+    if not reeksen:
+        return dict(d=[], p={})
+    dagen = pd.DatetimeIndex(sorted(set().union(*(c.index for c in reeksen.values()))))
+    dagen = dagen[dagen.dayofweek < 5]
+    eind = dagen[-1]
+    recent = eind - pd.DateOffset(months=13)
+    midden = eind - pd.DateOffset(months=62)
+    reeks = dagen.to_series()
+    oud, tussen = reeks[reeks < midden], reeks[(reeks >= midden) & (reeks < recent)]
+    punten = pd.DatetimeIndex(list(oud.groupby(oud.index.to_period("M")).max())
+                              + list(tussen.groupby(tussen.index.to_period("W")).max())
+                              + list(reeks[reeks >= recent]))
+    koersen = {}
+    for t, c in reeksen.items():
+        r = c.reindex(c.index.union(punten)).ffill().reindex(punten)
+        koersen[t] = [None if pd.isna(x) else float(f"{x:.5g}") for x in r]
+    return dict(d=[f"{d:%Y-%m-%d}" for d in punten], p=koersen)
+
+
 def fundamenteel(info):
     """(score 0-100 of None, [[label, waarde]]). Vuistregels; ontbrekende cijfers tellen niet mee."""
     def punten(v, slecht, goed):
@@ -391,6 +413,25 @@ select{font:500 1.05rem "Instrument Sans",system-ui,sans-serif;color:var(--ink);
 button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 dialog{max-height:92vh;overflow-y:auto}
 
+.grafiek select{margin-top:4px}
+.grafiek label{margin-top:0}
+.periodes{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:12px}
+.periodes button{display:flex;flex-direction:column;align-items:center;gap:0;padding:6px 2px;min-height:48px;font-size:.8rem}
+.periodes b{font-size:.9rem}
+.periodes button[aria-pressed=true]{background:var(--sunk);border:2px solid var(--accent);color:var(--ink)}
+.aflezen{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;margin-top:16px;color:var(--muted);font-size:.85rem}
+.aflezen .num{font-size:1.8rem}
+.aflezen .num.go{color:var(--go)}
+.aflezen .num.stop{color:var(--stop)}
+#lijngrafiek{display:block;width:100%;height:auto;margin-top:8px;touch-action:pan-y;cursor:crosshair}
+#lijngrafiek text{fill:var(--muted);font:10px "Instrument Sans",system-ui,sans-serif}
+#lijngrafiek .raster{stroke:var(--line);stroke-width:1}
+#lijngrafiek .nul{stroke:var(--muted);stroke-width:1}
+#lijngrafiek .lijn{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round}
+#lijngrafiek .vlak{fill:var(--accent);opacity:.12}
+#lijngrafiek .punt,#kruis circle{fill:var(--accent);stroke:var(--surface);stroke-width:2}
+#kruis line{stroke:var(--muted);stroke-width:1}
+
 /* handel */
 .rsi{flex:none;text-align:right}
 .rsi .num{font-size:2.2rem;color:var(--c)}
@@ -438,6 +479,9 @@ footer{color:var(--muted);font-size:.8rem;margin-top:28px}
     <h2>Resultaat</h2>
     <p class="hint">Waarden volgen de slotkoersen, elke werkdag. Dividend telt niet mee.</p>
     <div id="resultaat"></div>
+    <h2>Rendement in grafiek</h2>
+    <p class="hint">Koersrendement van wat je nu bezit, inclusief herbelegd dividend. Aankopen en verkopen die je in de app invoert tellen vanaf hun datum. Het is dus niet je werkelijke rendement van vóór die tijd.</p>
+    <div id="grafiek"></div>
     <h2>Posities</h2>
     <p class="hint">Dag, maand en dit jaar zijn koersveranderingen in euro, ook van vóór je aankoop.</p>
     <div id="posities"></div>
@@ -533,8 +577,12 @@ function getal(s) {
 }
 function invoer(x) { return x === null || x === undefined ? '' : String(Math.round(x * 1e8) / 1e8).replace('.', ','); }
 function pct(x) { return x.toFixed(1).replace('.', ',') + '%'; }
-function plus(x, f) { return (x > 0 ? '+' : '') + f(x); }
-function kleur(x) { return x > 0.00001 ? 'go' : x < -0.00001 ? 'stop' : 'none'; }
+function plus(x, f) {
+  var t = f(Math.abs(x));
+  if (!/[1-9]/.test(t)) return t; // geen "-0,0%"
+  return (x > 0 ? '+' : '-') + t;
+}
+function kleur(x) { return x >= 0.05 ? 'go' : x <= -0.05 ? 'stop' : 'none'; }
 function vandaag() { return new Date().toLocaleDateString('nl-NL'); }
 
 /* opslag: blijft op dit toestel */
@@ -675,6 +723,152 @@ function voorstel() {
   }).join('');
 }
 
+/* rendementsgrafiek */
+var PERIODES = [['ytd', 'Dit jaar'], ['1d', '1 dag'], ['1m', '1 maand'], ['3m', '3 maanden'], ['6m', '6 maanden'], ['1j', '1 jaar'], ['3j', '3 jaar'], ['5j', '5 jaar'], ['alles', 'Alles']];
+var MAANDEN = {'1m': 1, '3m': 3, '6m': 6, '1j': 12, '3j': 36, '5j': 60};
+var periode = 'ytd', keuze = 'alles', punten = [];
+try { periode = sessionStorage.getItem('periode') || periode; } catch (e) {}
+
+function datumNL(iso) { return iso.slice(8, 10) + '-' + iso.slice(5, 7) + '-' + iso.slice(0, 4); }
+function isoVan(nl) { var x = String(nl).split('-'); return x[2] + '-' + ('0' + x[1]).slice(-2) + '-' + ('0' + x[0]).slice(-2); }
+function beginIndex(p) {
+  var d = D.hist.d, n = d.length - 1, eind = d[n], grens;
+  if (p === 'alles') return 0;
+  if (p === '1d') return Math.max(0, n - 1);
+  if (p === 'ytd') grens = (+eind.slice(0, 4) - 1) + '-12-31';
+  else {
+    var x = new Date(eind + 'T12:00:00Z'), dag = x.getUTCDate();
+    x.setUTCMonth(x.getUTCMonth() - MAANDEN[p]);
+    if (x.getUTCDate() !== dag) x.setUTCDate(0);
+    grens = x.toISOString().slice(0, 10);
+  }
+  for (var i = n; i >= 0; i--) if (d[i] <= grens) return i;
+  return 0;
+}
+function groepVan(t) {
+  if (st.pos[t]) return st.pos[t].g;
+  var r = st.tx.filter(function (x) { return x.t === t && x.vorig; })[0];
+  return r ? r.vorig.g : K[t] ? K[t].g : 5;
+}
+function selectie() {
+  var alle = tickers().concat(st.tx.filter(function (r) { return !r.vast; }).map(function (r) { return r.t; }))
+    .filter(function (t, i, a) { return a.indexOf(t) === i; });
+  if (keuze === 'alles') return alle;
+  if (keuze.indexOf('h:') === 0) return alle.filter(function (t) { return HOOFD[+keuze.slice(2)][2].indexOf(groepVan(t)) > -1; });
+  return alle.filter(function (t) { return t === keuze; });
+}
+function aantalOp(t, datum) {
+  var q = st.pos[t] ? st.pos[t].q : 0;
+  st.tx.forEach(function (r) { if (r.t === t && !r.vast && isoVan(r.d) > datum) q += r.verkoop ? r.q : -r.q; });
+  return q > 1e-9 ? q : 0;
+}
+function reeks(p, lijst) {
+  // Tijdgewogen: bijkopen of verkopen telt niet als winst of verlies.
+  var d = D.hist.d, van = beginIndex(p), factor = 1, euro = 0, uit = [], mist = {}, eerste = null;
+  for (var i = van + 1; i < d.length; i++) {
+    var basis = 0, winst = 0;
+    lijst.forEach(function (t) {
+      var h = D.hist.p[t], q = aantalOp(t, d[i - 1]);
+      if (!q) return;
+      var a = h && h[i - 1], b = h && h[i];
+      if (!a || !b) { if (i === van + 1) mist[t] = true; return; }
+      if (t !== 'BTC-EUR' && (b / a > 5 || b / a < 0.2)) return; // duidelijke datafout
+      basis += q * a;
+      winst += q * (b - a);
+    });
+    if (!basis) continue;
+    if (eerste === null) { eerste = i - 1; uit.push({d: d[i - 1], r: 0, e: 0}); }
+    factor *= 1 + winst / basis;
+    euro += winst;
+    uit.push({d: d[i], r: 100 * (factor - 1), e: euro});
+  }
+  // Te kort voor deze periode als de historie pas later begint.
+  var kort = eerste !== null && p !== 'alles' && (eerste > van || d[van] > grensDatum(p));
+  return {punten: uit, mist: Object.keys(mist), kort: kort};
+}
+function grensDatum(p) {
+  var d = D.hist.d;
+  if (p === '1d') return d[d.length - 2];
+  if (p === 'ytd') return (+d[d.length - 1].slice(0, 4) - 1) + '-12-31';
+  var x = new Date(d[d.length - 1] + 'T12:00:00Z');
+  x.setUTCMonth(x.getUTCMonth() - MAANDEN[p]);
+  return x.toISOString().slice(0, 10);
+}
+var B = 340, H = 200, L = 46, R = 8, T = 10, O = 24;
+function xVan(i) { var a = Date.parse(punten[0].d), b = Date.parse(punten[punten.length - 1].d); return L + (B - L - R) * (Date.parse(punten[i].d) - a) / (b - a || 1); }
+var yVan;
+function svg() {
+  var w = punten.map(function (p) { return p.r; }), lo = Math.min(0, Math.min.apply(null, w)), hi = Math.max(0, Math.max.apply(null, w));
+  if (hi - lo < 1) { hi += 0.5; lo -= 0.5; }
+  var ruw = (hi - lo) / 4, macht = Math.pow(10, Math.floor(Math.log(ruw) / Math.LN10)), stap = [1, 2, 2.5, 5, 10].map(function (m) { return m * macht; }).filter(function (s) { return s >= ruw; })[0];
+  lo = Math.floor(lo / stap) * stap; hi = Math.ceil(hi / stap) * stap;
+  yVan = function (r) { return T + (H - T - O) * (hi - r) / (hi - lo); };
+  var uit = '', n = punten.length - 1;
+  for (var k = lo; k <= hi + stap / 2; k += stap) {
+    var y = yVan(k).toFixed(1), nul = Math.abs(k) < stap / 2;
+    uit += '<line class="' + (nul ? 'nul' : 'raster') + '" x1="' + L + '" x2="' + (B - R) + '" y1="' + y + '" y2="' + y + '"/><text x="' + (L - 6) + '" y="' + (+y + 3.5) + '" text-anchor="end">' + (nul ? '0' : plus(+k.toFixed(2), function (z) { return String(z).replace('.', ','); })) + '%</text>';
+  }
+  var lijn = punten.map(function (p, i) { return (i ? 'L' : 'M') + xVan(i).toFixed(1) + ' ' + yVan(p.r).toFixed(1); }).join('');
+  uit += '<path class="vlak" d="' + lijn + 'L' + xVan(n).toFixed(1) + ' ' + yVan(0).toFixed(1) + 'L' + L + ' ' + yVan(0).toFixed(1) + 'Z"/><path class="lijn" d="' + lijn + '"/>' +
+    '<circle class="punt" cx="' + xVan(n).toFixed(1) + '" cy="' + yVan(punten[n].r).toFixed(1) + '" r="4"/>' +
+    '<g id="kruis" style="display:none"><line y1="' + T + '" y2="' + (H - O) + '"/><circle r="4.5"/></g>' +
+    '<text x="' + L + '" y="' + (H - 6) + '">' + datumNL(punten[0].d) + '</text><text x="' + (B - R) + '" y="' + (H - 6) + '" text-anchor="end">' + datumNL(punten[n].d) + '</text>';
+  return '<svg id="lijngrafiek" viewBox="0 0 ' + B + ' ' + H + '" tabindex="0" role="img" aria-label="Rendement van ' + datumNL(punten[0].d) + ' tot ' + datumNL(punten[n].d) + ': ' + plus(punten[n].r, pct) + '. Gebruik de pijltjes om per datum te lezen.">' + uit + '</svg>';
+}
+var cursor = null;
+function lees(i) {
+  var p = punten[i === null ? punten.length - 1 : i], g = el('kruis');
+  el('aflezen').innerHTML = '<span class="num c ' + kleur(p.r) + '">' + plus(p.r, pct) + '</span><span>' + plus(p.e, EUR.format) + (i === null ? ' van ' + datumNL(punten[0].d) + ' tot ' : ' tot en met ') + datumNL(p.d) + '</span>';
+  g.style.display = i === null ? 'none' : '';
+  if (i === null) return;
+  var x = xVan(i), l = g.firstChild, c = g.lastChild;
+  l.setAttribute('x1', x); l.setAttribute('x2', x); c.setAttribute('cx', x); c.setAttribute('cy', yVan(p.r));
+}
+function grafiek() {
+  var vak = el('grafiek');
+  if (!st || (!tickers().length && !st.tx.length) || !D.hist || D.hist.d.length < 2) { vak.innerHTML = leeg('Nog geen grafiek: daarvoor zijn posities en koershistorie nodig.'); return; }
+  var opties = '<option value="alles">Hele portefeuille</option>' + HOOFD.map(function (h, i) {
+    return tickers().some(function (t) { return h[2].indexOf(st.pos[t].g) > -1; }) ? '<option value="h:' + i + '">' + h[0] + '</option>' : '';
+  }).join('') + tickers().map(function (t) { return '<option value="' + esc(t) + '">' + esc(st.pos[t].n) + '</option>'; }).join('');
+  if (keuze !== 'alles' && keuze.indexOf('h:') !== 0 && !st.pos[keuze]) keuze = 'alles';
+  var lijst = selectie();
+  var alles = {};
+  PERIODES.forEach(function (p) { alles[p[0]] = reeks(p[0], lijst); });
+  var nu = alles[periode] || alles.ytd;
+  punten = nu.punten;
+  cursor = null;
+  var noten = [];
+  if (nu.kort && punten.length) noten.push('Koershistorie begint pas op ' + datumNL(punten[0].d) + '.');
+  if (nu.mist.length && punten.length) noten.push('Aan het begin nog zonder ' + nu.mist.map(function (t) { return st.pos[t] ? st.pos[t].n : t; }).join(', ') + ' (geen koers in die tijd).');
+  if (periode === 'alles') noten.push('Alles gaat maximaal 10 jaar terug.');
+  vak.innerHTML = '<div class="card grafiek"><label for="keuze">Toon</label><select id="keuze">' + opties + '</select>' +
+    '<div class="periodes" role="group" aria-label="Periode">' + PERIODES.map(function (p) {
+      var x = alles[p[0]], laatste = x.punten.length && !x.kort ? x.punten[x.punten.length - 1].r : null;
+      return '<button type="button" data-periode="' + p[0] + '" aria-pressed="' + (p[0] === periode) + '"><span>' + p[1] + '</span><b class="c ' + (laatste === null ? 'none' : kleur(laatste)) + '">' + (laatste === null ? 'n.v.t.' : plus(laatste, pct)) + '</b></button>';
+    }).join('') + '</div>' +
+    (punten.length > 1 ? '<p id="aflezen" class="aflezen" aria-live="polite"></p>' + svg() : '<p class="meta" style="margin-top:12px">Voor deze keuze is nog geen koershistorie.</p>') +
+    noten.map(function (n) { return '<p class="meta">' + esc(n) + '</p>'; }).join('') + '</div>';
+  el('keuze').value = keuze;
+  if (punten.length > 1) lees(null);
+}
+function dichtsteBij(ev) {
+  var r = el('lijngrafiek').getBoundingClientRect(), x = (ev.clientX - r.left) * B / r.width, beste = 0, afstand = Infinity;
+  for (var i = 0; i < punten.length; i++) { var a = Math.abs(xVan(i) - x); if (a < afstand) { afstand = a; beste = i; } }
+  return beste;
+}
+['pointerdown', 'pointermove'].forEach(function (soort) {
+  document.addEventListener(soort, function (ev) { if (ev.target.closest && ev.target.closest('#lijngrafiek')) { cursor = dichtsteBij(ev); lees(cursor); } });
+});
+document.addEventListener('pointerout', function (ev) {
+  if (ev.pointerType === 'mouse' && ev.target.closest && ev.target.closest('#lijngrafiek') && !(ev.relatedTarget && ev.relatedTarget.closest && ev.relatedTarget.closest('#lijngrafiek'))) { cursor = null; lees(null); }
+});
+document.addEventListener('keydown', function (ev) {
+  if (ev.target.id !== 'lijngrafiek' || (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight')) return;
+  ev.preventDefault();
+  cursor = Math.max(0, Math.min(punten.length - 1, (cursor === null ? punten.length - 1 : cursor) + (ev.key === 'ArrowLeft' ? -1 : 1)));
+  lees(cursor);
+});
+
 /* portefeuille */
 function zonderKoers() { return tickers().filter(function (t) { return prijs(t) === null; }); }
 function resultaatKaart() {
@@ -768,7 +962,7 @@ function zone(input) {
   o.textContent = r[1];
 }
 
-function toon() { balans(); wereld(); btc(); voorstel(); resultaatKaart(); posities(); verdeling(); logboek(); }
+function toon() { balans(); wereld(); btc(); voorstel(); resultaatKaart(); grafiek(); posities(); verdeling(); logboek(); }
 
 /* tabbladen */
 function kies(naam) {
@@ -905,6 +1099,7 @@ document.addEventListener('click', function (ev) {
   if (!b) return;
   var d = b.dataset;
   if (d.tab) { kies(d.tab); window.scrollTo(0, 0); }
+  else if (d.periode) { periode = d.periode; try { sessionStorage.setItem('periode', periode); } catch (e) {} grafiek(); }
   else if (d.handel !== undefined) handelen(d.handel, d.naam);
   else if (d.kant) zetKant(d.kant === 'verkoop');
   else if (d.wijzig) bewerk(d.wijzig);
@@ -929,6 +1124,7 @@ document.addEventListener('input', function (ev) {
   if (ev.target.dataset.zone !== undefined) zone(ev.target);
   else if (ev.target.id === 'fonds') soortKeuze(true);
 });
+document.addEventListener('change', function (ev) { if (ev.target.id === 'keuze') { keuze = ev.target.value; grafiek(); } });
 document.addEventListener('change', function (ev) { if (ev.target.id === 'groep' || ev.target.id === 'sector') soortKeuze(false); });
 window.addEventListener('hashchange', function () { leesLink(); toon(); });
 
@@ -956,7 +1152,7 @@ kies(el('tab-' + start) ? start : 'inleg');
 """
 
 
-def pagina(data, vandaag, haal_cijfers=cijferdatums, haal_nieuws=haal_nieuwsberichten, info=haal_info, extra=()):
+def pagina(data, vandaag, haal_cijfers=cijferdatums, haal_nieuws=haal_nieuwsberichten, info=haal_info, extra=(), lang=None):
     rijen, gemist, meldingen, bruikbaar = [], [], [], 0
 
     def actueel(t):
@@ -1038,7 +1234,9 @@ def pagina(data, vandaag, haal_cijfers=cijferdatums, haal_nieuws=haal_nieuwsberi
             titel, groep = fund[t]["naam"] if t in fund else naam(t), 5
         koersen[t] = dict(verloop(c), n=titel, g=groep, s=SECTOR.get(t) or OVERIGE_SECTOREN.get(t) or "Overig")
 
-    gegevens = dict(koersen=koersen, dag=f"{vandaag:%d-%m-%Y}", iso=vandaag.isoformat(), meldingen=meldingen, gemist=gemist,
+    hist = historie(data if lang is None else lang, list(koersen), vandaag)
+
+    gegevens = dict(hist=hist, koersen=koersen, dag=f"{vandaag:%d-%m-%Y}", iso=vandaag.isoformat(), meldingen=meldingen, gemist=gemist,
                     handel=handel, kandidaten=kandidaten, fund=fund, wereld=wereld,
                     btc=btc_signaal(data[BTC], vandaag) if BTC in data else None,
                     fundOk=any(f["score"] is not None for f in fund.values()))
@@ -1055,7 +1253,11 @@ def main():
     data = yf.download(alle, period="2y", group_by="ticker", auto_adjust=True, progress=False)
     beschikbaar = {t: data[t] for t in alle if t in data.columns.get_level_values(0)}
     vandaag = dt.datetime.now(ZoneInfo("Europe/Amsterdam")).date()
-    uit = pagina(beschikbaar, vandaag, extra=extra)
+    # Lange historie apart, alleen voor de rendementsgrafiek.
+    volgen = [t for t in alle if not t.startswith("^")]
+    lang = yf.download(volgen, period="10y", group_by="ticker", auto_adjust=True, progress=False)
+    lang = {t: lang[t] for t in volgen if t in lang.columns.get_level_values(0)}
+    uit = pagina(beschikbaar, vandaag, extra=extra, lang=lang)
     pathlib.Path("site").mkdir(exist_ok=True)
     pathlib.Path("site/index.html").write_text(uit, encoding="utf-8")
 
