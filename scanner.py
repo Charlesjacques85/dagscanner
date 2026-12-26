@@ -1037,7 +1037,8 @@ function dividend() {
   // Zonder DEGIRO-bestand geen rij nullen tonen, maar zeggen wat er nodig is.
   if (!st.imp && !regels.length) {
     vak.innerHTML = '<div class="card"><p class="banner">Je transactiebestand staat nog niet in de app op dit toestel. Daardoor weet de app niet wanneer je kocht en kan hij je opgebouwde dividend niet berekenen.</p>' +
-      facts([['Verwacht per jaar', EUR2.format(jaarbedrag)]]) + '<button class="primary breed" data-import>Importeer DEGIRO-bestand</button></div>';
+      facts([['Verwacht per jaar', EUR2.format(jaarbedrag)]]) + '<button class="primary breed" data-import>Importeer DEGIRO-bestand</button></div>' +
+      (verwacht.length ? '<div class="card rows">' + verwacht.map(function (r) { return '<div class="row"><b>' + esc(naamVan(r.t)) + '</b><b class="r">' + EUR2.format(r.e) + ' per jaar</b></div>'; }).join('') + '</div>' : '');
     return;
   }
   var namen = Object.keys(per).concat(verwacht.map(function (r) { return r.t; })).filter(function (t, i, a) { return a.indexOf(t) === i; })
