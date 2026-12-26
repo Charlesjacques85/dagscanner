@@ -59,6 +59,11 @@ FONDSEN = {
     "VWCE.DE": ("Vanguard FTSE All-World", 0), "ASWC.DE": ("Future of Defence", 1),
     "SEC0.DE": ("iShares Global Semiconductors", 2), "XAIX.DE": ("Xtrackers AI and Big Data", 3),
     "4GLD.DE": ("Xetra-Gold", 4), "BTC-EUR": ("Bitcoin", 6),
+    "VWRL.AS": ("Vanguard FTSE All-World Dist", 0), "IAEX.AS": ("iShares AEX", 0),
+    "ICGA.DE": ("iShares MSCI China", 0), "QDV5.DE": ("iShares MSCI India", 0),
+    "HDLV.MI": ("Invesco Euro Stoxx High Dividend", 0), "QDVG.DE": ("iShares S&P 500 Health Care", 0),
+    "DFND.AS": ("iShares Global Aerospace and Defence", 1), "AMG.AS": ("AMG Critical Materials", 5),
+    "BRK-B": ("Berkshire Hathaway", 5), "VZ": ("Verizon", 5), "EOSE": ("Eos Energy", 5),
 }
 # Sectoren voor aandelen die niet in het voorstel zitten.
 OVERIGE_SECTOREN = {
@@ -72,6 +77,8 @@ OVERIGE_SECTOREN = {
     "OR.PA": "Dagelijkse consumptie", "ULVR.L": "Dagelijkse consumptie",
 }
 WISSEL = ["USD", "GBP", "CHF", "DKK", "SEK"]
+# Afwijkende noteringsmunt.
+MUNT_PER_SYMBOOL = {"DFND.AS": "USD"}
 MUNT = {"AS": "EUR", "DE": "EUR", "PA": "EUR", "MC": "EUR", "MI": "EUR",
         "SW": "CHF", "CO": "DKK", "ST": "SEK", "L": "GBP"}
 
@@ -95,7 +102,7 @@ def naar_euro(data, ticker, vandaag):
         return None
     if ticker.endswith("-EUR"):
         return c
-    munt = MUNT.get(ticker.rsplit(".", 1)[1]) if "." in ticker else "USD"
+    munt = MUNT_PER_SYMBOOL.get(ticker) or (MUNT.get(ticker.rsplit(".", 1)[1]) if "." in ticker else "USD")
     if munt == "EUR":
         return c
     paar = f"EUR{munt}=X"
@@ -480,7 +487,7 @@ footer{color:var(--muted);font-size:.8rem;margin-top:28px}
     <p class="hint">Waarden volgen de slotkoersen, elke werkdag. Dividend telt niet mee.</p>
     <div id="resultaat"></div>
     <h2>Rendement in grafiek</h2>
-    <p class="hint">Koersrendement van wat je nu bezit, inclusief herbelegd dividend. Aankopen en verkopen die je in de app invoert tellen vanaf hun datum. Het is dus niet je werkelijke rendement van vóór die tijd.</p>
+    <p class="hint" id="grafiek-uitleg"></p>
     <div id="grafiek"></div>
     <h2>Posities</h2>
     <p class="hint">Dag, maand en dit jaar zijn koersveranderingen in euro, ook van vóór je aankoop.</p>
@@ -512,6 +519,8 @@ footer{color:var(--muted);font-size:.8rem;margin-top:28px}
   <button role="tab" data-tab="handel">Handel</button>
 </div></nav>
 
+<input type="file" id="bestand" accept=".csv,text/csv,text/comma-separated-values" hidden>
+
 <dialog id="koop">
   <form method="dialog" novalidate>
     <h3>Aankoop of verkoop</h3>
@@ -532,6 +541,8 @@ footer{color:var(--muted);font-size:.8rem;margin-top:28px}
     <input id="prijs" inputmode="decimal" autocomplete="off">
     <label for="kosten">Kosten in euro (mag leeg)</label>
     <input id="kosten" inputmode="decimal" autocomplete="off">
+    <label for="wanneer">Datum</label>
+    <input id="wanneer" type="date">
     <p class="error" id="koop-fout" role="alert"></p>
     <div class="actions"><button type="button" data-sluit>Annuleer</button><button class="primary" type="submit">Opslaan</button></div>
   </form>
@@ -584,6 +595,7 @@ function plus(x, f) {
 }
 function kleur(x) { return x >= 0.05 ? 'go' : x <= -0.05 ? 'stop' : 'none'; }
 function vandaag() { return new Date().toLocaleDateString('nl-NL'); }
+function vandaagIso() { var x = new Date(); return x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2) + '-' + ('0' + x.getDate()).slice(-2); }
 
 /* opslag: blijft op dit toestel */
 var st = null, oud = null, oudeLink = false;
@@ -747,6 +759,8 @@ function beginIndex(p) {
 }
 function groepVan(t) {
   if (st.pos[t]) return st.pos[t].g;
+  var h = st.tx.filter(function (x) { return x.t === t && x.g !== undefined; })[0];
+  if (h) return h.g;
   var r = st.tx.filter(function (x) { return x.t === t && x.vorig; })[0];
   return r ? r.vorig.g : K[t] ? K[t].g : 5;
 }
@@ -762,19 +776,37 @@ function aantalOp(t, datum) {
   st.tx.forEach(function (r) { if (r.t === t && !r.vast && isoVan(r.d) > datum) q += r.verkoop ? r.q : -r.q; });
   return q > 1e-9 ? q : 0;
 }
+function onbetrouwbaar() {
+  // Wijkt de koershistorie ver af van wat je echt betaalde, dan klopt het symbool of de munt niet.
+  var d = D.hist.d, uit = {};
+  st.tx.forEach(function (r) {
+    var h = D.hist.p[r.t], iso = isoVan(r.d);
+    if (!r.imp || !h) return;
+    for (var i = 0; i < d.length && d[i] < iso; i++) {}
+    var koers = h[Math.min(i, d.length - 1)], x = koers && koers / r.p;
+    if (x && (x > 1.6 || x < 0.6)) uit[r.t] = true;
+  });
+  return uit;
+}
 function reeks(p, lijst) {
+  var slecht = onbetrouwbaar();
   // Tijdgewogen: bijkopen of verkopen telt niet als winst of verlies.
   var d = D.hist.d, van = beginIndex(p), factor = 1, euro = 0, uit = [], mist = {}, eerste = null;
   for (var i = van + 1; i < d.length; i++) {
     var basis = 0, winst = 0;
     lijst.forEach(function (t) {
-      var h = D.hist.p[t], q = aantalOp(t, d[i - 1]);
-      if (!q) return;
+      var h = !slecht[t] && D.hist.p[t], q0 = aantalOp(t, d[i - 1]), q1 = aantalOp(t, d[i]), in_ = 0, uit_ = 0;
+      st.tx.forEach(function (r) {
+        var x = r.t === t && !r.vast && isoVan(r.d);
+        if (x && x > d[i - 1] && x <= d[i]) { var bedrag = r.eur || r.q * r.p; if (r.verkoop) uit_ += bedrag; else in_ += bedrag; }
+      });
+      if (!q0 && !q1 && !in_ && !uit_) return;
       var a = h && h[i - 1], b = h && h[i];
-      if (!a || !b) { if (i === van + 1) mist[t] = true; return; }
-      if (t !== 'BTC-EUR' && (b / a > 5 || b / a < 0.2)) return; // duidelijke datafout
-      basis += q * a;
-      winst += q * (b - a);
+      if ((q0 && !a) || (q1 && !b)) { mist[t] = true; return; }
+      if (q0 && q1 && t !== 'BTC-EUR' && (b / a > 5 || b / a < 0.2)) return; // duidelijke datafout
+      var v0 = q0 ? q0 * a : 0, v1 = q1 ? q1 * b : 0;
+      basis += v0 + in_;
+      winst += v1 + uit_ - v0 - in_;
     });
     if (!basis) continue;
     if (eerste === null) { eerste = i - 1; uit.push({d: d[i - 1], r: 0, e: 0}); }
@@ -826,6 +858,8 @@ function lees(i) {
 }
 function grafiek() {
   var vak = el('grafiek');
+  el('grafiek-uitleg').textContent = st && st.imp ? 'Je werkelijke koersrendement, met aankoopdatums en kosten uit DEGIRO. Bijkopen telt niet als winst. Dividend telt niet mee.'
+    : 'Koersrendement van wat je nu bezit, zonder dividend. Importeer je DEGIRO-bestand voor je werkelijke rendement.';
   if (!st || (!tickers().length && !st.tx.length) || !D.hist || D.hist.d.length < 2) { vak.innerHTML = leeg('Nog geen grafiek: daarvoor zijn posities en koershistorie nodig.'); return; }
   var opties = '<option value="alles">Hele portefeuille</option>' + HOOFD.map(function (h, i) {
     return tickers().some(function (t) { return h[2].indexOf(st.pos[t].g) > -1; }) ? '<option value="h:' + i + '">' + h[0] + '</option>' : '';
@@ -838,9 +872,9 @@ function grafiek() {
   punten = nu.punten;
   cursor = null;
   var noten = [];
-  if (nu.kort && punten.length) noten.push('Koershistorie begint pas op ' + datumNL(punten[0].d) + '.');
-  if (nu.mist.length && punten.length) noten.push('Aan het begin nog zonder ' + nu.mist.map(function (t) { return st.pos[t] ? st.pos[t].n : t; }).join(', ') + ' (geen koers in die tijd).');
-  if (periode === 'alles') noten.push('Alles gaat maximaal 10 jaar terug.');
+  if (nu.kort && punten.length) noten.push('Gegevens beginnen pas op ' + datumNL(punten[0].d) + '.');
+  if (nu.mist.length && punten.length) noten.push('Niet of niet overal meegerekend: ' + nu.mist.map(function (t) { var r = st.tx.filter(function (x) { return x.t === t; })[0]; return st.pos[t] ? st.pos[t].n : r ? r.n : t; }).join(', ') + ' (geen of onbetrouwbare koers).');
+  if (periode === 'alles') noten.push(st.imp ? 'Alles loopt vanaf je eerste aankoop.' : 'Alles gaat maximaal 10 jaar terug.');
   vak.innerHTML = '<div class="card grafiek"><label for="keuze">Toon</label><select id="keuze">' + opties + '</select>' +
     '<div class="periodes" role="group" aria-label="Periode">' + PERIODES.map(function (p) {
       var x = alles[p[0]], laatste = x.punten.length && !x.kort ? x.punten[x.punten.length - 1].r : null;
@@ -872,7 +906,7 @@ document.addEventListener('keydown', function (ev) {
 /* portefeuille */
 function zonderKoers() { return tickers().filter(function (t) { return prijs(t) === null; }); }
 function resultaatKaart() {
-  if (!tickers().length) { el('resultaat').innerHTML = leeg('Nog geen posities.', true); return; }
+  if (!tickers().length) { el('resultaat').innerHTML = leeg('Nog geen posities.', true) + '<button class="breed" data-import>Importeer DEGIRO-bestand</button>'; return; }
   var r = resultaat(), winst = r.waarde - r.kosten, dag = dagWinst();
   var f = [['Waarde', EUR.format(totaal())], ['Laatste handelsdag', plus(dag, EUR.format), kleur(dag)]];
   if (r.kosten) f.push(['Ingelegd', EUR.format(r.kosten)], ['Koerswinst', plus(winst, EUR.format), kleur(winst)], ['Rendement', plus(100 * winst / r.kosten, pct), kleur(winst)]);
@@ -880,7 +914,9 @@ function resultaatKaart() {
   var mist = zonderKoers();
   el('resultaat').innerHTML = (mist.length ? '<p class="banner">Geen koers voor ' + esc(mist.join(', ')) + '. Deze tellen niet mee in je totaal.</p>' : '') + '<div class="card">' + facts(f) +
     (r.zonder ? '<p class="meta" style="margin-top:10px">' + r.zonder + (r.zonder === 1 ? ' positie telt' : ' posities tellen') + ' niet mee in het rendement: vul bij Details de gemiddelde aankoopkoers (GAK) in.</p>' : '') +
-    '<button class="primary breed" data-handel="">Aankoop of verkoop</button><button class="breed" data-kopie style="margin-top:8px">Kopieer mijn link (reservekopie)</button></div>';
+    (r.gerealiseerd && r.kosten ? '<p class="meta" style="margin-top:10px">Totaal resultaat met verkopen: ' + plus(winst + r.gerealiseerd, EUR.format) + '</p>' : '') +
+    (st.imp ? '<p class="meta" style="margin-top:10px">DEGIRO-bestand tot en met ' + datumNL(st.imp) + '.</p>' : '') +
+    '<button class="primary breed" data-handel="">Aankoop of verkoop</button><button class="breed" data-import>Importeer DEGIRO-bestand</button><button class="breed" data-kopie style="margin-top:8px">Kopieer mijn link (reservekopie)</button></div>';
 }
 function positie(t) {
   var p = st.pos[t], k = K[t], w = waarde(t), pr = prijs(t), winst = p.k === null || pr === null ? null : w - p.k;
@@ -895,7 +931,7 @@ function positie(t) {
     '<p class="verloop">' + verloop + '</p>' +
     '<details data-open="' + esc(t) + '"><summary>Details</summary>' + facts(feiten) +
     (f && f.score !== null ? '<p class="meta" style="margin-top:12px">Fundamenteel ' + f.score + ' van 100</p>' + facts(f.cijfers) : '') +
-    '<div class="actions gelijk"><button data-handel="' + esc(t) + '">Koop of verkoop</button><button data-wijzig="' + esc(t) + '">Aanpassen</button></div></details></article>';
+    '<div class="actions gelijk"><button data-handel="' + esc(t) + '">Koop of verkoop</button>' + (st.tx.some(function (r) { return r.imp && r.t === t; }) ? '' : '<button data-wijzig="' + esc(t) + '">Aanpassen</button>') + '</div></details></article>';
 }
 function posities() {
   var open = {};
@@ -931,10 +967,10 @@ function logboek() {
   if (!st || !st.tx.length) { el('log').innerHTML = leeg('Nog geen aankopen ingevoerd.'); return; }
   var laatste = {};
   st.tx.forEach(function (r, i) { laatste[r.t] = i; });
-  el('log').innerHTML = '<div class="card rows">' + st.tx.map(function (r, i) {
+  el('log').innerHTML = '<details class="card"><summary>Alle ' + st.tx.length + ' transacties</summary><div class="rows">' + st.tx.map(function (r, i) {
     return '<div class="row"><b>' + (r.verkoop ? 'Verkocht ' : 'Gekocht ') + esc(r.n) + '</b><b class="r">' + EUR2.format(r.q * r.p) + '</b><span>' + AANTAL.format(r.q) + ' × ' + EUR2.format(r.p) + ', ' + esc(r.d) + '</span><span class="r">' +
-      (laatste[r.t] === i && !r.vast ? '<button class="mini" data-wis="' + i + '">Wis</button>' : '') + '</span></div>';
-  }).reverse().join('') + '</div>';
+      (laatste[r.t] === i && !r.vast && !r.imp ? '<button class="mini" data-wis="' + i + '">Wis</button>' : '') + '</span></div>';
+  }).reverse().join('') + '</div></details>';
 }
 
 /* handel */
@@ -1005,6 +1041,7 @@ function handelen(t, naam) {
   zetKant(false);
   el('fonds').value = t ? ((K[t] ? K[t].n : (st && st.pos[t] ? st.pos[t].n : naam)) + ' (' + t + ')') : '';
   el('aantal').value = ''; el('prijs').value = ''; el('kosten').value = ''; el('koop-fout').textContent = '';
+  el('wanneer').value = vandaagIso(); el('wanneer').max = vandaagIso();
   var sectoren = Object.keys(K).map(function (x) { return K[x].s; }).concat(tickers().map(function (x) { return st.pos[x].s; }), ['Overig'])
     .filter(function (s, i, a) { return s && VASTE_SECTOR.indexOf(s) < 0 && a.indexOf(s) === i; }).concat(['Technologie', 'Defensie']).filter(function (s, i, a) { return a.indexOf(s) === i; }).sort();
   el('sector').innerHTML = sectoren.map(function (s) { return '<option>' + esc(s) + '</option>'; }).join('') + '<option value="+">Nieuwe sector…</option>';
@@ -1021,9 +1058,12 @@ el('koop').querySelector('form').addEventListener('submit', function (ev) {
   if (!(q > 0)) return fout('Vul het aantal in, bijvoorbeeld 3 of 0,005.');
   if (!(p > 0)) return fout('Vul de prijs per stuk in euro in.');
   if (!(kosten >= 0)) return fout('De kosten moeten 0 of hoger zijn.');
+  var datum = el('wanneer').value || vandaagIso();
+  if (datum > vandaagIso()) return fout('De datum ligt in de toekomst.');
+  if (st && st.imp && datum <= st.imp) return fout('Tot en met ' + datumNL(st.imp) + ' komt uit je DEGIRO-bestand. Importeer een nieuwer bestand of kies een latere datum.');
   if (!st) st = leeg_();
   var had = st.pos[t], vorig = had ? JSON.parse(JSON.stringify(had)) : null;
-  var r = {t: t, q: q, p: p, d: vandaag(), verkoop: verkoop, vorig: vorig};
+  var r = {t: t, q: q, p: p, eur: verkoop ? q * p - kosten : q * p + kosten, d: datumNL(datum), verkoop: verkoop, vorig: vorig};
   if (verkoop) {
     if (!had) return fout('Je hebt dit niet in je portefeuille.');
     if (q > had.q * (1 + 1e-9)) return fout('Je hebt er maar ' + AANTAL.format(had.q) + '.');
@@ -1047,8 +1087,104 @@ el('koop').querySelector('form').addEventListener('submit', function (ev) {
     had.lp = p;
     r.n = had.n;
   }
+  r.g = had.g;
   st.tx.push(r);
   bewaar(); sluit(el('koop')); toon(); toast((verkoop ? 'Verkocht: ' : 'Gekocht: ') + r.n);
+});
+
+/* DEGIRO-import: het bestand wordt alleen op dit toestel gelezen. */
+var ISIN = {
+  NL0012866412: 'BESI.AS', IE00B1YZSC51: 'IQQY.DE', US04010L1035: 'ARCC', IE000I8KRLL9: 'SEC0.DE',
+  IE0031442068: 'IUSA.AS', DE000A0S9GB0: '4GLD.DE', NL0010773842: 'NN.AS', US92892B1035: 'VOYG',
+  DE0007164600: 'SAP.DE', GB0009895292: 'AZN.L', IE000OJ5TQP4: 'ASWC.DE', IE00BGV5VN51: 'XAIX.DE',
+  US5949181045: 'MSFT', US67066G1040: 'NVDA', US09075F4046: 'BNGO', US09075F3055: 'BNGO',
+  IE00BZ4BMM98: 'HDLV.MI', US69608A1088: 'PLTR', IE00BJ5JPG56: 'ICGA.DE', US0846707026: 'BRK-B',
+  IE00B3RBWM25: 'VWRL.AS', IE00B0M62Y33: 'IAEX.AS', IE00B43HR379: 'QDVG.DE', IE000U9ODG19: 'DFND.AS',
+  US29415C1018: 'EOSE', US92343V1044: 'VZ', IE00BZCQB185: 'QDV5.DE', NL0000888691: 'AMG.AS'
+};
+function csvRegels(tekst) {
+  var regels = [], rij = [], veld = '', q = false, sep = /^[^\n]*;/.test(tekst) ? ';' : ',';
+  for (var i = 0; i < tekst.length; i++) {
+    var c = tekst[i];
+    if (q) { if (c === '"') { if (tekst[i + 1] === '"') { veld += '"'; i++; } else q = false; } else veld += c; }
+    else if (c === '"') q = true;
+    else if (c === sep) { rij.push(veld); veld = ''; }
+    else if (c === '\n') { rij.push(veld); regels.push(rij); rij = []; veld = ''; }
+    else if (c !== '\r') veld += c;
+  }
+  if (veld || rij.length) { rij.push(veld); regels.push(rij); }
+  return regels;
+}
+function leesDegiro(tekst) {
+  var regels = csvRegels(tekst.replace(/^\ufeff/, '')), kop = regels.shift() || [];
+  var kol = function (begin) { for (var i = 0; i < kop.length; i++) if (kop[i].indexOf(begin) === 0) return i; return -1; };
+  var k = {d: kol('Datum'), tijd: kol('Tijd'), n: kol('Product'), isin: kol('ISIN'), q: kol('Aantal'), totaal: kol('Totaal'), id: kol('Order')};
+  if (k.d < 0 || k.n < 0 || k.q < 0 || k.totaal < 0 || k.isin < 0) throw new Error('Dit is niet het bestand Transacties van DEGIRO (Nederlandstalig, CSV).');
+  var rijen = regels.map(function (r, i) {
+    var q = getal(r[k.q] || ''), totaal = getal(r[k.totaal] || '');
+    if (!/^\d\d-\d\d-\d{4}$/.test(r[k.d] || '') || isNaN(q) || !q) return null;
+    var naam = r[k.n], isin = r[k.isin], t = naam === 'BITCOIN' ? 'BTC-EUR' : ISIN[isin] || isin;
+    return {t: t, isin: isin, naam: naam, q: q, eur: isNaN(totaal) ? 0 : totaal, d: r[k.d], iso: isoVan(r[k.d]), tijd: r[k.tijd] || '', actie: k.id > -1 && !r[r.length - 1], i: i};
+  }).filter(Boolean);
+  if (!rijen.length) throw new Error('Geen transacties gevonden in dit bestand.');
+  // Splitsing: oude aantallen omrekenen naar nieuwe stukken, zoals Yahoo de koersen ook omrekent.
+  var acties = {};
+  rijen.forEach(function (r) { if (r.actie) (acties[r.t + '|' + r.iso] = acties[r.t + '|' + r.iso] || []).push(r); });
+  Object.keys(acties).forEach(function (sleutel) {
+    var groep = acties[sleutel], eraf = 0, erbij = 0;
+    groep.forEach(function (r) { if (r.q < 0) eraf -= r.q; else erbij += r.q; });
+    if (!eraf || !erbij) return;
+    var t = groep[0].t, datum = groep[0].iso;
+    rijen.forEach(function (r) { if (r.t === t && r.iso < datum) r.q *= erbij / eraf; });
+    groep.forEach(function (r) { r.weg = true; });
+  });
+  return rijen.filter(function (r) { return !r.weg; })
+    .sort(function (a, b) { return a.iso.localeCompare(b.iso) || a.tijd.localeCompare(b.tijd) || b.i - a.i; });
+}
+function uitBestand(rijen) {
+  var nieuw = {start: st && st.start, doel: (st || leeg_()).doel, pos: {}, tx: [], imp: rijen[rijen.length - 1].iso};
+  var boek = function (r, hand) {
+    var p = nieuw.pos[r.t], q = Math.abs(r.q), eur = Math.abs(r.eur), koop = hand ? !r.verkoop : r.q > 0;
+    if (!p) {
+      p = nieuw.pos[r.t] = nieuwePositie(r.t, 0, 0);
+      p.k = 0;
+      if (!K[r.t]) { p.n = r.naam || r.n; if (/ETF|UCITS|ETC/.test(p.n)) { p.g = 0; p.s = sectorVan(r.t, 0); } }
+      if (r.g !== undefined) { p.g = r.g; p.s = r.s; p.n = r.n; }
+    }
+    var tx = {t: r.t, n: p.n, g: p.g, q: q, p: hand ? r.p : eur / q, eur: eur, d: r.d, verkoop: !koop};
+    if (hand) tx.hand = true; else tx.imp = true;
+    if (koop) { p.q += q; if (p.k !== null) p.k += eur; p.lp = tx.p; }
+    else {
+      var deel = p.q ? Math.min(1, q / p.q) : 0;
+      if (p.k !== null) { tx.winst = eur - p.k * deel; p.k -= p.k * deel; }
+      p.q -= q;
+    }
+    nieuw.tx.push(tx);
+    if (p.q <= 1e-7) delete nieuw.pos[r.t];
+  };
+  rijen.forEach(function (r) { boek(r); });
+  // Zelf ingevoerd na het laatste moment in het bestand blijft staan.
+  if (st) st.tx.filter(function (r) { return !r.imp && !r.vast && isoVan(r.d) > nieuw.imp; }).forEach(function (r) {
+    var oudP = st.pos[r.t] || r.vorig;
+    boek({t: r.t, q: r.q, p: r.p, eur: r.eur || r.q * r.p, d: r.d, verkoop: r.verkoop, n: r.n, g: r.g !== undefined ? r.g : oudP && oudP.g, s: oudP ? oudP.s : sectorVan(r.t, r.g || 5)}, true);
+  });
+  return nieuw;
+}
+function importeer(tekst) {
+  try {
+    var nieuw = uitBestand(leesDegiro(tekst));
+    var n = Object.keys(nieuw.pos).length;
+    if (st && tickers().length && !window.confirm(nieuw.tx.length + ' transacties gevonden, ' + n + ' posities. Dit vervangt wat nu op dit toestel staat. Doorgaan?')) return;
+    st = nieuw;
+    bewaar(); toon(); toast('Geïmporteerd: ' + nieuw.tx.length + ' transacties');
+  } catch (e) { window.alert(e.message); }
+}
+document.addEventListener('change', function (ev) {
+  if (ev.target.id !== 'bestand' || !ev.target.files[0]) return;
+  var lezer = new FileReader();
+  lezer.onload = function () { importeer(String(lezer.result)); };
+  lezer.readAsText(ev.target.files[0]);
+  ev.target.value = '';
 });
 
 /* positie aanpassen en doelen */
@@ -1100,6 +1236,7 @@ document.addEventListener('click', function (ev) {
   var d = b.dataset;
   if (d.tab) { kies(d.tab); window.scrollTo(0, 0); }
   else if (d.periode) { periode = d.periode; try { sessionStorage.setItem('periode', periode); } catch (e) {} grafiek(); }
+  else if (b.hasAttribute('data-import')) el('bestand').click();
   else if (d.handel !== undefined) handelen(d.handel, d.naam);
   else if (d.kant) zetKant(d.kant === 'verkoop');
   else if (d.wijzig) bewerk(d.wijzig);
@@ -1255,7 +1392,7 @@ def main():
     vandaag = dt.datetime.now(ZoneInfo("Europe/Amsterdam")).date()
     # Lange historie apart, alleen voor de rendementsgrafiek.
     volgen = [t for t in alle if not t.startswith("^")]
-    lang = yf.download(volgen, period="10y", group_by="ticker", auto_adjust=True, progress=False)
+    lang = yf.download(volgen, period="10y", group_by="ticker", auto_adjust=False, progress=False)
     lang = {t: lang[t] for t in volgen if t in lang.columns.get_level_values(0)}
     uit = pagina(beschikbaar, vandaag, extra=extra, lang=lang)
     pathlib.Path("site").mkdir(exist_ok=True)
