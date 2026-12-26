@@ -1,0 +1,111 @@
+{
+  "stand": "26-12-2026",
+  "wijzigingen": "Eerste selectie.",
+  "bedrijven": [
+    {
+      "t": "NKT.CO",
+      "naam": "NKT",
+      "sector": "Industrie",
+      "zoek": "NKT",
+      "beurs": "Kopenhagen",
+      "thema": "Het stroomnet moet op de schop",
+      "komt": "Windparken op zee, verbindingen tussen landen en een groeiende stroomvraag vragen om duizenden kilometers hoogspanningskabel.",
+      "rol": "NKT maakt en legt die kabels. Eind september stond er voor 12,4 miljard euro aan hoogspanningsorders open, ongeveer 70% voor verbindingen tussen netten en 30% voor wind op zee.",
+      "vraag": "Toenemend",
+      "waarom": "Elektrificatie en verbindingen over lange afstand vragen om hoogspanningskabels; in de eerste drie kwartalen van 2026 is voor ongeveer 12 miljard euro aan projecten gegund.",
+      "volg": "Uitbreiding van de fabriek in Karlskrona, verwacht in het tweede kwartaal van 2027.",
+      "risico": "Kapitaalintensief: de vrije kasstroom was tot en met september negatief (-468 miljoen euro). Er lopen mededingingszaken.",
+      "bron": [
+        [
+          "Kwartaalbericht Q3 2026",
+          "https://investors.nkt.com/files/Public/23044/4426667/nkt-interim-report-q1-q3-2026.pdf"
+        ]
+      ]
+    },
+    {
+      "t": "LEU",
+      "naam": "Centrus Energy",
+      "sector": "Energie",
+      "zoek": "Centrus",
+      "beurs": "New York",
+      "thema": "Comeback van kernenergie",
+      "komt": "Meer stroomvraag en nieuwe, kleinere reactoren vragen om verrijkt uranium. Het Westen wil daarvoor minder afhankelijk zijn van Rusland.",
+      "rol": "Centrus bouwt in de VS eigen verrijkingscapaciteit, ook voor de speciale brandstof voor nieuwe reactortypes, met een toekenning van 900 miljoen dollar van het Amerikaanse energieministerie.",
+      "vraag": "Toenemend",
+      "waarom": "Nieuwe, kleinere reactoren hebben verrijkte brandstof nodig en het bedrijf sluit daarvoor al leveringscontracten.",
+      "volg": "De opbouw van de centrifuges. Het doel is 96 cascades in 2033, mits er extra investeringen komen.",
+      "risico": "Veel hangt nog van de bouw, financiering en overheidssteun af. Een hoge verwachting zit snel in de koers, dus reken op grote schommelingen.",
+      "bron": [
+        [
+          "Plan uitbreiding",
+          "https://www.prnewswire.com/news-releases/centrus-accelerates-uranium-enrichment-buildout-targets-deployment-of-cascades-13-years-ahead-of-schedule-302958747.html"
+        ],
+        [
+          "Kwartaalcijfers Q2 2026",
+          "https://www.sec.gov/Archives/edgar/data/0001065059/000162828026053433/ex991-10q2026_08x05.htm"
+        ]
+      ]
+    },
+    {
+      "t": "ARCAD.AS",
+      "naam": "Arcadis",
+      "sector": "Industrie",
+      "zoek": "Arcadis",
+      "beurs": "Amsterdam",
+      "thema": "Water en aanpassen aan het klimaat",
+      "komt": "Overheden en bedrijven moeten investeren in waterbeheer, dijken, energienetten en nieuwe fabrieken.",
+      "rol": "Arcadis ontwerpt en begeleidt zulke projecten. In het derde kwartaal groeide de orderinstroom organisch met 11,9%, met sterke vraag in energie en water en grote opdrachten voor chipfabrieken.",
+      "vraag": "Toenemend",
+      "waarom": "Orders voor energie, water en chipfabrieken groeien, al is de totale groei nog bescheiden.",
+      "volg": "Het plan voor 2027-2029: gemiddelde enkelcijferige groei per jaar en hogere marges.",
+      "risico": "De groei is bescheiden (4,3% in Q3). Architectuur, vooral in Canada, loopt zwak.",
+      "bron": [
+        [
+          "Kwartaalbericht Q3 2026",
+          "https://www.globenewswire.com/news-release/2026/10/28/3389863/0/en/arcadis-q3-2026-trading-update-accelerating-growth-and-improved-profitability.html"
+        ]
+      ]
+    },
+    {
+      "t": "PRCT",
+      "naam": "PROCEPT BioRobotics",
+      "sector": "Zorg",
+      "zoek": "PROCEPT",
+      "beurs": "Nasdaq",
+      "thema": "Vergrijzing en robots in de operatiekamer",
+      "komt": "Meer ouderen betekent meer prostaatklachten, en ziekenhuizen willen ingrepen die voorspelbaar en herhaalbaar zijn.",
+      "rol": "PROCEPT maakt een robot die bij een vergrote prostaat weefsel met een waterstraal verwijdert. In Q3 groeide de omzet met 18% en het aantal ingrepen in de VS met ongeveer 22%.",
+      "vraag": "Toenemend",
+      "waarom": "Het aantal ingrepen met de robot groeit; of het ook bij prostaatkanker gaat werken moet onderzoek nog uitwijzen.",
+      "volg": "Uitkomsten van het WATER IV-onderzoek bij prostaatkanker, verwacht in de eerste helft van 2027.",
+      "risico": "Nog verliesgevend (26,5 miljoen dollar in Q3) en afhankelijk van één techniek. Een tegenvallend onderzoek kan hard aankomen.",
+      "bron": [
+        [
+          "Kwartaalcijfers Q3 2026",
+          "https://www.sec.gov/Archives/edgar/data/0001588978/000158897826000036/prct_q32026earningsrelease.htm"
+        ]
+      ]
+    },
+    {
+      "t": "UMI.BR",
+      "naam": "Umicore",
+      "sector": "Grondstoffen",
+      "zoek": "Umicore",
+      "beurs": "Brussel",
+      "thema": "Schaarse metalen terugwinnen",
+      "komt": "Europa wil kritieke metalen minder importeren en meer uit afval en reststromen halen.",
+      "rol": "Umicore wint edelmetalen en andere metalen terug en investeert 450 miljoen euro in zijn raffinaderij in Hoboken. De EU heeft dit als strategisch project aangewezen.",
+      "vraag": "Onzeker",
+      "waarom": "De behoefte aan teruggewonnen metalen neemt toe, maar de resultaten hangen sterk af van metaalprijzen en de verbouwing loopt tot 2030.",
+      "volg": "Vergunningen en de verbouwing tussen 2027 en 2030.",
+      "risico": "Resultaten hangen aan metaalprijzen. De uitzonderlijk goede eerste helft van 2026 herhaalt zich volgens het bedrijf niet. Er verdwijnen tot 350 banen.",
+      "bron": [
+        [
+          "Bericht investering",
+          "https://www.umicore.com/en/media/newsroom/umicore-to-invest-450-million-euros-for-growth/"
+        ]
+      ]
+    }
+  ],
+  "eerder": []
+}

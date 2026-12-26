@@ -153,47 +153,46 @@ def historie(data, tickers, vandaag):
     return dict(d=[f"{d:%Y-%m-%d}" for d in punten], p=koersen)
 
 
-# Tabblad Toekomst: met de hand geschreven. Pas STAND aan als je de teksten bijwerkt.
-STAND = "26-12-2026"
-TOEKOMST = [
-    dict(t="NKT.CO", zoek="NKT", beurs="Kopenhagen", thema="Het stroomnet moet op de schop",
-         komt="Windparken op zee, verbindingen tussen landen en een groeiende stroomvraag vragen om duizenden kilometers hoogspanningskabel.",
-         rol="NKT maakt en legt die kabels. Eind september stond er voor 12,4 miljard euro aan hoogspanningsorders open, ongeveer 70% voor verbindingen tussen netten en 30% voor wind op zee.",
-         volg="Uitbreiding van de fabriek in Karlskrona, verwacht in het tweede kwartaal van 2027.",
-         risico="Kapitaalintensief: de vrije kasstroom was tot en met september negatief (-468 miljoen euro). Er lopen mededingingszaken.",
-         bron=[["Kwartaalbericht Q3 2026", "https://investors.nkt.com/files/Public/23044/4426667/nkt-interim-report-q1-q3-2026.pdf"]]),
-    dict(t="LEU", zoek="Centrus", beurs="New York", thema="Comeback van kernenergie",
-         komt="Meer stroomvraag en nieuwe, kleinere reactoren vragen om verrijkt uranium. Het Westen wil daarvoor minder afhankelijk zijn van Rusland.",
-         rol="Centrus bouwt in de VS eigen verrijkingscapaciteit, ook voor de speciale brandstof voor nieuwe reactortypes, met een toekenning van 900 miljoen dollar van het Amerikaanse energieministerie.",
-         volg="De opbouw van de centrifuges. Het doel is 96 cascades in 2033, mits er extra investeringen komen.",
-         risico="Veel hangt nog van de bouw, financiering en overheidssteun af. Een hoge verwachting zit snel in de koers, dus reken op grote schommelingen.",
-         bron=[["Plan uitbreiding", "https://www.prnewswire.com/news-releases/centrus-accelerates-uranium-enrichment-buildout-targets-deployment-of-cascades-13-years-ahead-of-schedule-302958747.html"],
-               ["Kwartaalcijfers Q2 2026", "https://www.sec.gov/Archives/edgar/data/0001065059/000162828026053433/ex991-10q2026_08x05.htm"]]),
-    dict(t="ARCAD.AS", zoek="Arcadis", beurs="Amsterdam", thema="Water en aanpassen aan het klimaat",
-         komt="Overheden en bedrijven moeten investeren in waterbeheer, dijken, energienetten en nieuwe fabrieken.",
-         rol="Arcadis ontwerpt en begeleidt zulke projecten. In het derde kwartaal groeide de orderinstroom organisch met 11,9%, met sterke vraag in energie en water en grote opdrachten voor chipfabrieken.",
-         volg="Het plan voor 2027-2029: gemiddelde enkelcijferige groei per jaar en hogere marges.",
-         risico="De groei is bescheiden (4,3% in Q3). Architectuur, vooral in Canada, loopt zwak.",
-         bron=[["Kwartaalbericht Q3 2026", "https://www.globenewswire.com/news-release/2026/10/28/3389863/0/en/arcadis-q3-2026-trading-update-accelerating-growth-and-improved-profitability.html"]]),
-    dict(t="PRCT", zoek="PROCEPT", beurs="Nasdaq", thema="Vergrijzing en robots in de operatiekamer",
-         komt="Meer ouderen betekent meer prostaatklachten, en ziekenhuizen willen ingrepen die voorspelbaar en herhaalbaar zijn.",
-         rol="PROCEPT maakt een robot die bij een vergrote prostaat weefsel met een waterstraal verwijdert. In Q3 groeide de omzet met 18% en het aantal ingrepen in de VS met ongeveer 22%.",
-         volg="Uitkomsten van het WATER IV-onderzoek bij prostaatkanker, verwacht in de eerste helft van 2027.",
-         risico="Nog verliesgevend (26,5 miljoen dollar in Q3) en afhankelijk van één techniek. Een tegenvallend onderzoek kan hard aankomen.",
-         bron=[["Kwartaalcijfers Q3 2026", "https://www.sec.gov/Archives/edgar/data/0001588978/000158897826000036/prct_q32026earningsrelease.htm"]]),
-    dict(t="UMI.BR", zoek="Umicore", beurs="Brussel", thema="Schaarse metalen terugwinnen",
-         komt="Europa wil kritieke metalen minder importeren en meer uit afval en reststromen halen.",
-         rol="Umicore wint edelmetalen en andere metalen terug en investeert 450 miljoen euro in zijn raffinaderij in Hoboken. De EU heeft dit als strategisch project aangewezen.",
-         volg="Vergunningen en de verbouwing tussen 2027 en 2030.",
-         risico="Resultaten hangen aan metaalprijzen. De uitzonderlijk goede eerste helft van 2026 herhaalt zich volgens het bedrijf niet. Er verdwijnen tot 350 banen.",
-         bron=[["Bericht investering", "https://www.umicore.com/en/media/newsroom/umicore-to-invest-450-million-euros-for-growth/"]]),
-]
+# Tabblad Toekomst: de teksten staan in toekomst.json en worden wekelijks bijgewerkt.
+TOEKOMST_BESTAND = pathlib.Path(__file__).with_name("toekomst.json")
+VRAAG = ("Toenemend", "Stabiel", "Onzeker", "Afnemend")
 
 
-def toekomst(data, vandaag, haal_nieuws, info):
+def lees_toekomst():
+    """Leest en controleert toekomst.json; een fout geeft een ValueError."""
+    d = json.loads(TOEKOMST_BESTAND.read_text(encoding="utf-8"))
+    dt.datetime.strptime(d["stand"], "%d-%m-%Y")
+    if not isinstance(d["wijzigingen"], str) or len(d["bedrijven"]) != 5:
+        raise ValueError("wijzigingen (tekst) en precies 5 bedrijven zijn verplicht")
+    for k in d["bedrijven"] + d["eerder"]:
+        if not re.fullmatch(r"[A-Z0-9\-]{1,10}(\.(AS|BR|PA|DE|MI|MC|SW|CO|ST|L))?", k["t"]):
+            raise ValueError(f"onbekend symbool of onbekende beurs: {k['t']}")
+        if not all(isinstance(k[x], str) and k[x] for x in ("naam", "sector")):
+            raise ValueError(f"naam of sector ontbreekt: {k['t']}")
+    for k in d["bedrijven"]:
+        for x in ("zoek", "beurs", "thema", "komt", "rol", "vraag", "waarom", "volg", "risico"):
+            if not (isinstance(k[x], str) and k[x]):
+                raise ValueError(f"veld {x} ontbreekt: {k['t']}")
+        if k["vraag"] not in VRAAG:
+            raise ValueError(f"vraag moet een van {VRAAG} zijn: {k['t']}")
+        if not k["bron"] or not all(len(b) == 2 and str(b[1]).startswith("https://") for b in k["bron"]):
+            raise ValueError(f"minstens een https-bron nodig: {k['t']}")
+    return d
+
+
+def toekomst_data():
+    """Als lees_toekomst, maar een kapot bestand breekt de pagina niet."""
+    try:
+        return lees_toekomst()
+    except Exception as e:
+        print("toekomst.json niet gebruikt:", e)
+        return dict(stand="", wijzigingen="", bedrijven=[], eerder=[])
+
+
+def toekomst(data, bedrijven, haal_nieuws, info):
     """Vaste teksten, aangevuld met beurswaarde en recent nieuws."""
     uit = []
-    for item in TOEKOMST:
+    for item in bedrijven:
         kaart = dict(item, waarde=None, nieuws=[])
         try:
             i = info(item["t"]) or {}
@@ -1046,7 +1045,9 @@ function logboek() {
 
 /* toekomst */
 function toekomst() {
-  el('stand').textContent = 'Vijf kleinere beursbedrijven bij ontwikkelingen die eraan komen. Eigen selectie, geen advies en geen score. Teksten van ' + D.stand + '; alleen koersen en nieuws verversen dagelijks.';
+  var leeftijd = D.stand ? (Date.parse(D.iso) - Date.parse(isoVan(D.stand))) / 864e5 : 99;
+  el('stand').textContent = 'Vijf kleinere beursbedrijven bij ontwikkelingen die eraan komen. Geen advies. Analyse van ' + (D.stand || 'onbekend') + ', wekelijks bijgewerkt door Claude.' +
+    (leeftijd > 10 ? ' Let op: de laatste update is ouder dan 10 dagen.' : '') + (D.wijzigingen ? ' Laatste wijziging: ' + D.wijzigingen : '');
   el('toekomst').innerHTML = D.toekomst.map(function (k) {
     var h = D.hist.p[k.t], n = D.hist.d.length - 1, jaar = null, x = K[k.t];
     if (h && n > 0) { var i = beginIndex('1j'); if (h[i] && h[n]) jaar = 100 * (h[n] / h[i] - 1); }
@@ -1056,7 +1057,8 @@ function toekomst() {
     if (k.waarde) f.push(['Beurswaarde', '€ ' + String(k.waarde).replace('.', ',') + ' mld']);
     var deel = function (kop, tekst) { return '<h4>' + kop + '</h4><p>' + esc(tekst) + '</p>'; };
     return '<article class="card thema"><h3>' + esc(k.thema) + '</h3><p class="meta">' + esc((x ? x.n : k.zoek) + ', ' + k.beurs) + (st && st.pos[k.t] ? ', heb je al' : '') + '</p>' +
-      deel('Wat komt eraan', k.komt) + deel('De rol van dit bedrijf', k.rol) + deel('Om te volgen', k.volg) + deel('Wat kan misgaan', k.risico) +
+      deel('Wat komt eraan', k.komt) + deel('De rol van dit bedrijf', k.rol) +
+      '<h4>Vraag door technologie: ' + esc(k.vraag) + '</h4><p>' + esc(k.waarom) + '</p>' + deel('Om te volgen', k.volg) + deel('Wat kan misgaan', k.risico) +
       facts(f) + '<details><summary>Bronnen</summary><ul>' + k.bron.map(function (b) { return '<li><a href="' + esc(b[1]) + '" target="_blank" rel="noopener">' + esc(b[0]) + '</a></li>'; }).join('') + '</ul></details>' +
       nieuws(k.nieuws) + koopknop(k.t, x ? x.n : k.zoek, '') + '</article>';
   }).join('');
@@ -1449,22 +1451,26 @@ def pagina(data, vandaag, haal_cijfers=cijferdatums, haal_nieuws=haal_nieuwsberi
         wereld.update(koers=prijs(WERELD, w["koers"]), datum=f"{w['datum']:%d-%m}",
                       top=round(float(w["onder_top"])), rsi=round(float(w["rsi14"])))
 
+    toek = toekomst_data()
+    gevolgd = {k["t"]: k for k in toek["eerder"] + toek["bedrijven"]}
     koersen = {}
-    for t in dict.fromkeys(EUROPA + VS + EXTRA + list(FONDSEN) + list(extra)):
+    for t in dict.fromkeys(EUROPA + VS + EXTRA + list(FONDSEN) + list(extra) + list(gevolgd)):
         c = naar_euro(data, t, vandaag)
         if c is None:
             continue
         if t in FONDSEN:
             titel, groep = FONDSEN[t]
+        elif t in gevolgd:
+            titel, groep = gevolgd[t]["naam"], 5
         else:
             titel, groep = fund[t]["naam"] if t in fund else naam(t), 5
-        koersen[t] = dict(verloop(c), n=titel, g=groep, s=SECTOR.get(t) or OVERIGE_SECTOREN.get(t) or "Overig")
+        koersen[t] = dict(verloop(c), n=titel, g=groep, s=SECTOR.get(t) or OVERIGE_SECTOREN.get(t) or gevolgd.get(t, {}).get("sector") or "Overig")
 
     hist = historie(data if lang is None else lang, list(koersen), vandaag)
 
-    vooruit = toekomst(data, vandaag, haal_nieuws, info)
+    vooruit = toekomst(data, toek["bedrijven"], haal_nieuws, info)
 
-    gegevens = dict(toekomst=vooruit, stand=STAND, hist=hist, koersen=koersen, dag=f"{vandaag:%d-%m-%Y}", iso=vandaag.isoformat(), meldingen=meldingen, gemist=gemist,
+    gegevens = dict(toekomst=vooruit, stand=toek["stand"], wijzigingen=toek["wijzigingen"], hist=hist, koersen=koersen, dag=f"{vandaag:%d-%m-%Y}", iso=vandaag.isoformat(), meldingen=meldingen, gemist=gemist,
                     handel=handel, kandidaten=kandidaten, fund=fund, wereld=wereld,
                     btc=btc_signaal(data[BTC], vandaag) if BTC in data else None,
                     fundOk=any(f["score"] is not None for f in fund.values()))
@@ -1476,6 +1482,8 @@ def main():
     import yfinance as yf
 
     extra = volglijst()
+    toek = toekomst_data()
+    extra += [k["t"] for k in toek["eerder"] + toek["bedrijven"]]
     alle = list(dict.fromkeys(EUROPA + VS + EXTRA + list(INDEX.values()) + list(FONDSEN) + extra
                               + [f"EUR{m}=X" for m in WISSEL]))
     data = yf.download(alle, period="2y", group_by="ticker", auto_adjust=True, progress=False, threads=False)
