@@ -1034,6 +1034,12 @@ function dividend() {
     return '<div class="row"><b>' + esc(naam) + '</b><b class="r">' + EUR2.format(bedrag) + '</b>' + (extra ? '<span>' + esc(extra) + '</span><span></span>' : '') +
       '<div class="cap" style="--c:var(--accent)"><i style="width:' + (100 * bedrag / max) + '%"></i></div></div>';
   };
+  // Zonder DEGIRO-bestand geen rij nullen tonen, maar zeggen wat er nodig is.
+  if (!st.imp && !regels.length) {
+    vak.innerHTML = '<div class="card"><p class="banner">Je transactiebestand staat nog niet in de app op dit toestel. Daardoor weet de app niet wanneer je kocht en kan hij je opgebouwde dividend niet berekenen.</p>' +
+      facts([['Verwacht per jaar', EUR2.format(jaarbedrag)]]) + '<button class="primary breed" data-import>Importeer DEGIRO-bestand</button></div>';
+    return;
+  }
   var namen = Object.keys(per).concat(verwacht.map(function (r) { return r.t; })).filter(function (t, i, a) { return a.indexOf(t) === i; })
     .sort(function (a, b) { return (per[b] || 0) - (per[a] || 0); });
   var lijst = function (titel, inhoud) { return '<details class="card"><summary>' + titel + '</summary><div class="rows">' + inhoud + '</div></details>'; };
