@@ -62,7 +62,7 @@ FONDSEN = {
     "VWRL.AS": ("Vanguard FTSE All-World Dist", 0), "IAEX.AS": ("iShares AEX", 0),
     "ICGA.DE": ("iShares MSCI China", 0), "QDV5.DE": ("iShares MSCI India", 0),
     "HDLV.MI": ("Invesco Euro Stoxx High Dividend", 0), "QDVG.DE": ("iShares S&P 500 Health Care", 0),
-    "DFND.AS": ("iShares Global Aerospace and Defence", 1), "AMG.AS": ("AMG Critical Materials", 5),
+    "5J50.DE": ("iShares Global Aerospace and Defence", 1), "AMG.AS": ("AMG Critical Materials", 5),
     "BRK-B": ("Berkshire Hathaway", 5), "VZ": ("Verizon", 5), "EOSE": ("Eos Energy", 5),
 }
 # Sectoren voor aandelen die niet in het voorstel zitten.
@@ -78,7 +78,7 @@ OVERIGE_SECTOREN = {
 }
 WISSEL = ["USD", "GBP", "CHF", "DKK", "SEK"]
 # Afwijkende noteringsmunt.
-MUNT_PER_SYMBOOL = {"DFND.AS": "USD"}
+MUNT_PER_SYMBOOL = {}
 MUNT = {"AS": "EUR", "DE": "EUR", "PA": "EUR", "MC": "EUR", "MI": "EUR",
         "SW": "CHF", "CO": "DKK", "ST": "SEK", "L": "GBP"}
 
@@ -1099,7 +1099,7 @@ var ISIN = {
   DE0007164600: 'SAP.DE', GB0009895292: 'AZN.L', IE000OJ5TQP4: 'ASWC.DE', IE00BGV5VN51: 'XAIX.DE',
   US5949181045: 'MSFT', US67066G1040: 'NVDA', US09075F4046: 'BNGO', US09075F3055: 'BNGO',
   IE00BZ4BMM98: 'HDLV.MI', US69608A1088: 'PLTR', IE00BJ5JPG56: 'ICGA.DE', US0846707026: 'BRK-B',
-  IE00B3RBWM25: 'VWRL.AS', IE00B0M62Y33: 'IAEX.AS', IE00B43HR379: 'QDVG.DE', IE000U9ODG19: 'DFND.AS',
+  IE00B3RBWM25: 'VWRL.AS', IE00B0M62Y33: 'IAEX.AS', IE00B43HR379: 'QDVG.DE', IE000U9ODG19: '5J50.DE',
   US29415C1018: 'EOSE', US92343V1044: 'VZ', IE00BZCQB185: 'QDV5.DE', NL0000888691: 'AMG.AS'
 };
 function csvRegels(tekst) {
