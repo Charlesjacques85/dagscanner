@@ -19,7 +19,4 @@ jobs:
           python-version: "3.12"
       - run: pip install yfinance pandas
       - run: python scanner.py
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: site
-      - uses: actions/deploy-pages@v4
+      - run: echo BEGINPAGINA && gzip -9c site/index.html | base64 -w 4000 && echo EINDEPAGINA
