@@ -210,6 +210,29 @@ def toekomst(data, bedrijven, haal_nieuws, info):
     return uit
 
 
+def dividenden(data, tickers, vandaag):
+    """Bruto dividend per stuk in euro, op de ex-dividenddatum."""
+    uit = {}
+    for t in tickers:
+        if t not in data or "Dividends" not in data[t]:
+            continue
+        d = data[t]["Dividends"].dropna()
+        d = d[(d > 0) & (d.index.date < vandaag)]
+        if d.empty:
+            continue
+        munt = MUNT_PER_SYMBOOL.get(t) or (MUNT.get(t.rsplit(".", 1)[1]) if "." in t else "USD")
+        if t.endswith(".L"):
+            d = d / 100  # pence
+        if munt != "EUR":
+            paar = f"EUR{munt}=X"
+            if munt is None or paar not in data:
+                continue
+            koers = data[paar]["Close"].dropna()
+            d = (d / koers.reindex(koers.index.union(d.index)).ffill().reindex(d.index)).dropna()
+        uit[t] = [[f"{dag:%Y-%m-%d}", round(float(x), 5)] for dag, x in d.items()]
+    return uit
+
+
 def fundamenteel(info):
     """(score 0-100 of None, [[label, waarde]]). Vuistregels; ontbrekende cijfers tellen niet mee."""
     def punten(v, slecht, goed):
@@ -550,11 +573,14 @@ footer{color:var(--muted);font-size:.8rem;margin-top:28px}
 
   <section id="tab-portefeuille" role="tabpanel">
     <h2>Resultaat</h2>
-    <p class="hint">Waarden volgen de slotkoersen, elke werkdag. Dividend telt niet mee.</p>
+    <p class="hint">Waarden volgen de slotkoersen, elke werkdag. Dividend staat apart.</p>
     <div id="resultaat"></div>
     <h2>Rendement in grafiek</h2>
     <p class="hint" id="grafiek-uitleg"></p>
     <div id="grafiek"></div>
+    <h2>Dividend</h2>
+    <p class="hint">Bruto, vóór dividendbelasting, berekend uit de uitkering per stuk en het aantal dat je toen had. De datum is de ex-dividenddatum; het geld volgt meestal enkele weken later.</p>
+    <div id="dividend"></div>
     <h2>Posities</h2>
     <p class="hint">Dag, maand en dit jaar zijn koersveranderingen in euro, ook van vóór je aankoop.</p>
     <div id="posities"></div>
@@ -676,7 +702,7 @@ var st = null, oud = null, oudeLink = false;
 try { st = JSON.parse(localStorage.getItem('pf2')); } catch (e) {}
 try { oud = JSON.parse(localStorage.getItem('pf')); } catch (e) {}
 if (st && !(st.pos && typeof st.pos === 'object' && Array.isArray(st.tx))) st = null;
-function bewaar() { try { if (st) localStorage.setItem('pf2', JSON.stringify(st)); } catch (e) {} }
+function bewaar() { try { if (st) { if (!st.sinds) st.sinds = D.iso; localStorage.setItem('pf2', JSON.stringify(st)); } } catch (e) {} }
 function leeg_() { return {pos: {}, tx: [], doel: oud && oud.doel}; }
 function sectorVan(t, g) { return VASTE_SECTOR[g] || (K[t] && K[t].s) || 'Overig'; }
 function nieuwePositie(t, q, gak) {
@@ -1004,6 +1030,57 @@ document.addEventListener('keydown', function (ev) {
   lees(cursor);
 });
 
+/* dividend */
+function dividendRegels() {
+  // Zonder DEGIRO-bestand zijn oude aankoopdatums onbekend: dan telt alleen vanaf de eerste opslag.
+  var vanaf = st.imp ? '' : st.sinds || D.iso, uit = [];
+  var alle = tickers().concat(st.tx.map(function (r) { return r.t; })).filter(function (t, i, a) { return a.indexOf(t) === i; });
+  alle.forEach(function (t) {
+    (D.dividend[t] || []).forEach(function (x) {
+      if (x[0] <= vanaf) return;
+      var dag = new Date(x[0] + 'T12:00:00Z');
+      dag.setUTCDate(dag.getUTCDate() - 1);
+      var q = aantalOp(t, dag.toISOString().slice(0, 10)); // wie de dag ervoor had, krijgt het
+      if (q) uit.push({t: t, d: x[0], q: q, dps: x[1], e: q * x[1]});
+    });
+  });
+  return uit.sort(function (a, b) { return b.d.localeCompare(a.d); });
+}
+function naamVan(t) { var r = st.tx.filter(function (x) { return x.t === t; })[0]; return st.pos[t] ? st.pos[t].n : K[t] ? K[t].n : r ? r.n : t; }
+function eenJaarTerug() { return (+D.iso.slice(0, 4) - 1) + D.iso.slice(4); }
+function dividendTotaal() { return st && D.dividend ? som(dividendRegels().map(function (r) { return r.e; })) : 0; }
+function dividend() {
+  var vak = el('dividend');
+  if (!st || (!tickers().length && !st.tx.length)) { vak.innerHTML = leeg('Nog geen posities.'); return; }
+  var regels = dividendRegels(), grens = eenJaarTerug();
+  var verwacht = tickers().map(function (t) {
+    return {t: t, e: st.pos[t].q * som((D.dividend[t] || []).filter(function (x) { return x[0] > grens; }).map(function (x) { return x[1]; }))};
+  }).filter(function (r) { return r.e > 0; }).sort(function (a, b) { return b.e - a.e; });
+  var jaarbedrag = som(verwacht.map(function (r) { return r.e; })), jaren = {}, per = {};
+  regels.forEach(function (r) { var j = r.d.slice(0, 4); jaren[j] = (jaren[j] || 0) + r.e; per[r.t] = (per[r.t] || 0) + r.e; });
+  var f = [['Opgebouwd', EUR2.format(dividendTotaal())], ['Dit jaar', EUR2.format(jaren[D.iso.slice(0, 4)] || 0)], ['Verwacht per jaar', EUR2.format(jaarbedrag)]];
+  if (totaal()) f.push(['Van je waarde', pct(100 * jaarbedrag / totaal())]);
+  var hoogste = Math.max.apply(null, [1].concat(Object.keys(jaren).map(function (j) { return jaren[j]; })));
+  var balk = function (naam, bedrag, max, extra) {
+    return '<div class="row"><b>' + esc(naam) + '</b><b class="r">' + EUR2.format(bedrag) + '</b>' + (extra ? '<span>' + esc(extra) + '</span><span></span>' : '') +
+      '<div class="cap" style="--c:var(--accent)"><i style="width:' + (100 * bedrag / max) + '%"></i></div></div>';
+  };
+  var namen = Object.keys(per).concat(verwacht.map(function (r) { return r.t; })).filter(function (t, i, a) { return a.indexOf(t) === i; })
+    .sort(function (a, b) { return (per[b] || 0) - (per[a] || 0); });
+  var lijst = function (titel, inhoud) { return '<details class="card"><summary>' + titel + '</summary><div class="rows">' + inhoud + '</div></details>'; };
+  vak.innerHTML = '<div class="card">' + facts(f) +
+    '<p class="meta" style="margin-top:10px">' + (st.imp ? 'Opgebouwd sinds je eerste aankoop.' : 'Zonder DEGIRO-bestand telt de app pas vanaf ' + datumNL(st.sinds || D.iso) + '. Importeer het bestand voor je hele historie.') +
+    ' "Verwacht per jaar" is wat je huidige aantallen in de afgelopen 12 maanden zouden hebben opgeleverd; een garantie is het niet.</p></div>' +
+    (Object.keys(jaren).length ? '<div class="card rows">' + Object.keys(jaren).sort().reverse().map(function (j) { return balk(j, jaren[j], hoogste); }).join('') + '</div>' : '') +
+    (namen.length ? lijst('Per aandeel en ETF', namen.map(function (t) {
+      var v = verwacht.filter(function (r) { return r.t === t; })[0];
+      return '<div class="row"><b>' + esc(naamVan(t)) + '</b><b class="r">' + EUR2.format(per[t] || 0) + '</b><span>opgebouwd' + (st.pos[t] ? '' : ', verkocht') + '</span><span class="r">' + (v ? EUR2.format(v.e) + ' per jaar' : '') + '</span></div>';
+    }).join('')) : '') +
+    (regels.length ? lijst('Laatste uitkeringen', regels.slice(0, 12).map(function (r) {
+      return '<div class="row"><b>' + esc(naamVan(r.t)) + '</b><b class="r">' + EUR2.format(r.e) + '</b><span>' + datumNL(r.d) + '</span><span class="r">' + AANTAL.format(r.q) + ' × ' + String(r.dps).replace('.', ',') + '</span></div>';
+    }).join('')) : '');
+}
+
 /* portefeuille */
 function zonderKoers() { return tickers().filter(function (t) { return prijs(t) === null; }); }
 function resultaatKaart() {
@@ -1016,6 +1093,7 @@ function resultaatKaart() {
   el('resultaat').innerHTML = (mist.length ? '<p class="banner">Geen koers voor ' + esc(mist.join(', ')) + '. Deze tellen niet mee in je totaal.</p>' : '') + '<div class="card">' + facts(f) +
     (r.zonder ? '<p class="meta" style="margin-top:10px">' + r.zonder + (r.zonder === 1 ? ' positie telt' : ' posities tellen') + ' niet mee in het rendement: vul bij Details de gemiddelde aankoopkoers (GAK) in.</p>' : '') +
     (r.gerealiseerd && r.kosten ? '<p class="meta" style="margin-top:10px">Totaal resultaat met verkopen: ' + plus(winst + r.gerealiseerd, EUR.format) + '</p>' : '') +
+    (dividendTotaal() ? '<p class="meta" style="margin-top:10px">Inclusief ' + EUR.format(dividendTotaal()) + ' bruto dividend' + (r.kosten ? ': ' + plus(winst + r.gerealiseerd + dividendTotaal(), EUR.format) + ' totaal' : '') + '.</p>' : '') +
     (st.imp ? '<p class="meta" style="margin-top:10px">DEGIRO-bestand tot en met ' + datumNL(st.imp) + '.</p>' : '') +
     '<button class="primary breed" data-handel="">Aankoop of verkoop</button><button class="breed" data-import>Importeer DEGIRO-bestand</button><button class="breed" data-bewaar style="margin-top:8px">Bewaar reservekopie (alles)</button><button class="breed" data-terug style="margin-top:8px">Zet reservekopie terug</button><button class="breed" data-kopie style="margin-top:8px">Kopieer mijn link (alleen posities)</button></div>';
 }
@@ -1120,7 +1198,7 @@ function zone(input) {
   o.textContent = r[1];
 }
 
-function toon() { balans(); wereld(); btc(); voorstel(); resultaatKaart(); grafiek(); toekomst(); posities(); verdeling(); logboek(); }
+function toon() { balans(); wereld(); btc(); voorstel(); resultaatKaart(); grafiek(); dividend(); toekomst(); posities(); verdeling(); logboek(); }
 
 /* tabbladen */
 function kies(naam) {
@@ -1553,7 +1631,9 @@ def pagina(data, vandaag, haal_cijfers=cijferdatums, haal_nieuws=haal_nieuwsberi
 
     vooruit = toekomst(data, toek["bedrijven"], haal_nieuws, info)
 
-    gegevens = dict(toekomst=vooruit, stand=toek["stand"], wijzigingen=toek["wijzigingen"], hist=hist, koersen=koersen, dag=f"{vandaag:%d-%m-%Y}", iso=vandaag.isoformat(), meldingen=meldingen, gemist=gemist,
+    div = dividenden(data if lang is None else lang, list(koersen), vandaag)
+
+    gegevens = dict(dividend=div, toekomst=vooruit, stand=toek["stand"], wijzigingen=toek["wijzigingen"], hist=hist, koersen=koersen, dag=f"{vandaag:%d-%m-%Y}", iso=vandaag.isoformat(), meldingen=meldingen, gemist=gemist,
                     handel=handel, kandidaten=kandidaten, fund=fund, wereld=wereld,
                     btc=btc_signaal(data[BTC], vandaag) if BTC in data else None,
                     fundOk=any(f["score"] is not None for f in fund.values()))
@@ -1574,8 +1654,11 @@ def main():
     vandaag = dt.datetime.now(ZoneInfo("Europe/Amsterdam")).date()
     # Lange historie apart, alleen voor de rendementsgrafiek.
     volgen = [t for t in alle if not t.startswith("^")]
-    lang = yf.download(volgen, period="10y", group_by="ticker", auto_adjust=False, progress=False, threads=False)
+    lang = yf.download(volgen, period="10y", group_by="ticker", auto_adjust=False, actions=True, progress=False, threads=False)
     lang = {t: lang[t] for t in volgen if t in lang.columns.get_level_values(0)}
+    # Controleregels in het logboek: zo is een verkeerde munt te zien.
+    for t, lijst in dividenden(lang, list(FONDSEN) + ["ARCC", "AZN.L", "NN.AS", "MSFT", "SAP.DE"], vandaag).items():
+        print("DIV", t, lijst[-4:])
     uit = pagina(beschikbaar, vandaag, extra=extra, lang=lang)
     pathlib.Path("site").mkdir(exist_ok=True)
     pathlib.Path("site/index.html").write_text(uit, encoding="utf-8")
