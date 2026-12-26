@@ -1387,12 +1387,12 @@ def main():
     extra = volglijst()
     alle = list(dict.fromkeys(EUROPA + VS + EXTRA + list(INDEX.values()) + list(FONDSEN) + extra
                               + [f"EUR{m}=X" for m in WISSEL]))
-    data = yf.download(alle, period="2y", group_by="ticker", auto_adjust=True, progress=False)
+    data = yf.download(alle, period="2y", group_by="ticker", auto_adjust=True, progress=False, threads=False)
     beschikbaar = {t: data[t] for t in alle if t in data.columns.get_level_values(0)}
     vandaag = dt.datetime.now(ZoneInfo("Europe/Amsterdam")).date()
     # Lange historie apart, alleen voor de rendementsgrafiek.
     volgen = [t for t in alle if not t.startswith("^")]
-    lang = yf.download(volgen, period="10y", group_by="ticker", auto_adjust=False, progress=False)
+    lang = yf.download(volgen, period="10y", group_by="ticker", auto_adjust=False, progress=False, threads=False)
     lang = {t: lang[t] for t in volgen if t in lang.columns.get_level_values(0)}
     uit = pagina(beschikbaar, vandaag, extra=extra, lang=lang)
     pathlib.Path("site").mkdir(exist_ok=True)
