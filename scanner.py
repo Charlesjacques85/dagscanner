@@ -615,7 +615,7 @@ footer{color:var(--muted);font-size:.8rem;margin-top:28px}
   <button role="tab" data-tab="handel">Handel</button>
 </div></nav>
 
-<input type="file" id="bestand" accept=".csv,text/csv,text/comma-separated-values" hidden>
+<input type="file" id="bestand" hidden>
 
 <dialog id="koop">
   <form method="dialog" novalidate>
@@ -963,7 +963,13 @@ function grafiek() {
   if (keuze !== 'alles' && keuze.indexOf('h:') !== 0 && !st.pos[keuze]) keuze = 'alles';
   var lijst = selectie();
   var alles = {};
-  PERIODES.forEach(function (p) { alles[p[0]] = reeks(p[0], lijst); });
+  // Zonder aankoopdatums geen lange periodes voor een mandje: oude, omgerekende koersen
+  // (zoals na een reverse split) zouden met de huidige aantallen alles overheersen.
+  var mandje = keuze === 'alles' || keuze.indexOf('h:') === 0;
+  PERIODES.forEach(function (p) {
+    var lang = !st.imp && mandje && ['3j', '5j', 'alles'].indexOf(p[0]) > -1;
+    alles[p[0]] = lang ? {punten: [], mist: [], kort: false, geblokkeerd: true} : reeks(p[0], lijst);
+  });
   var nu = alles[periode] || alles.ytd;
   punten = nu.punten;
   cursor = null;
@@ -976,7 +982,8 @@ function grafiek() {
       var x = alles[p[0]], laatste = x.punten.length && !x.kort ? x.punten[x.punten.length - 1].r : null;
       return '<button type="button" data-periode="' + p[0] + '" aria-pressed="' + (p[0] === periode) + '"><span>' + p[1] + '</span><b class="c ' + (laatste === null ? 'none' : kleur(laatste)) + '">' + (laatste === null ? 'n.v.t.' : plus(laatste, pct)) + '</b></button>';
     }).join('') + '</div>' +
-    (punten.length > 1 ? '<p id="aflezen" class="aflezen" aria-live="polite"></p>' + svg() : '<p class="meta" style="margin-top:12px">Voor deze keuze is nog geen koershistorie.</p>') +
+    (punten.length > 1 ? '<p id="aflezen" class="aflezen" aria-live="polite"></p>' + svg() : '<p class="meta" style="margin-top:12px">' + (nu.geblokkeerd ? '3 jaar, 5 jaar en Alles kunnen pas als de app je aankoopdatums kent.' : 'Voor deze keuze is nog geen koershistorie.') + '</p>') +
+    (st.imp ? '' : '<p class="banner" style="margin-top:12px">Je DEGIRO-bestand staat nog niet in de app. Dit is daarom niet je eigen rendement, maar de koersontwikkeling van wat je nu bezit.</p><button type="button" class="primary breed" data-import>Importeer DEGIRO-bestand</button>') +
     noten.map(function (n) { return '<p class="meta">' + esc(n) + '</p>'; }).join('') + '</div>';
   el('keuze').value = keuze;
   if (punten.length > 1) lees(null);
