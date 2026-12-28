@@ -64,6 +64,7 @@ FONDSEN = {
     "HDLV.MI": ("Invesco Euro Stoxx High Dividend", 0), "QDVG.DE": ("iShares S&P 500 Health Care", 0),
     "5J50.DE": ("iShares Global Aerospace and Defence", 1), "AMG.AS": ("AMG Critical Materials", 5),
     "BRK-B": ("Berkshire Hathaway", 5), "VZ": ("Verizon", 5), "EOSE": ("Eos Energy", 5),
+    "AWHD.DE": ("Amundi All World High Dividend", 0),
     "NKT.CO": ("NKT", 5), "LEU": ("Centrus Energy", 5), "ARCAD.AS": ("Arcadis", 5),
     "PRCT": ("PROCEPT BioRobotics", 5), "UMI.BR": ("Umicore", 5),
 }
@@ -1256,6 +1257,32 @@ function sluit(d) { if (d.close) d.close(); else d.removeAttribute('open'); }
 
 /* aankoop en verkoop */
 var verkoop = false;
+// "AWHD" of een ISIN wordt het volledige symbool, als dat eenduidig is.
+function bekendSymbool(x) {
+  if (ISIN[x] && K[ISIN[x]]) return ISIN[x];
+  var passend = Object.keys(K).filter(function (t) { return t.split(/[.\-]/)[0] === x; });
+  return passend.length === 1 ? passend[0] : '';
+}
+// Eerder ingevoerd onder een onvolledig symbool: alsnog aan de koers koppelen.
+function koppel() {
+  if (!st) return;
+  var alle = Object.keys(st.pos).concat(st.tx.map(function (r) { return r.t; }));
+  var raak = false;
+  alle.forEach(function (oud_) {
+    var t = !K[oud_] && bekendSymbool(oud_);
+    if (!t) return;
+    var p = st.pos[oud_];
+    if (p) {
+      var q = st.pos[t];
+      if (q) { q.q += p.q; q.k = q.k === null || p.k === null ? null : q.k + p.k; }
+      else st.pos[t] = {q: p.q, k: p.k, g: K[t].g, s: sectorVan(t, K[t].g), n: K[t].n, lp: p.lp};
+      delete st.pos[oud_];
+    }
+    st.tx.forEach(function (r) { if (r.t === oud_) { r.t = t; r.n = K[t].n; r.g = K[t].g; if (r.vorig) { r.vorig.g = K[t].g; r.vorig.s = sectorVan(t, K[t].g); r.vorig.n = K[t].n; } } });
+    raak = true;
+  });
+  if (raak) bewaar();
+}
 function symbool(s) {
   // Accepteert "Naam (SYMBOOL)", een symbool of een exacte naam.
   s = s.trim();
@@ -1263,7 +1290,7 @@ function symbool(s) {
   if (m) s = m[1];
   var U = s.toUpperCase();
   if (K[U] || (st && st.pos[U])) return U;
-  var op = Object.keys(K).filter(function (t) { return K[t].n.toLowerCase() === s.toLowerCase(); })[0];
+  var op = Object.keys(K).filter(function (t) { return K[t].n.toLowerCase() === s.toLowerCase(); })[0] || bekendSymbool(U);
   return op || (/^[A-Z0-9.\-]{1,15}$/.test(U) ? U : '');
 }
 function soortKeuze(metPrijs) {
@@ -1342,7 +1369,7 @@ var ISIN = {
   US5949181045: 'MSFT', US67066G1040: 'NVDA', US09075F4046: 'BNGO', US09075F3055: 'BNGO',
   IE00BZ4BMM98: 'HDLV.MI', US69608A1088: 'PLTR', IE00BJ5JPG56: 'ICGA.DE', US0846707026: 'BRK-B',
   IE00B3RBWM25: 'VWRL.AS', IE00B0M62Y33: 'IAEX.AS', IE00B43HR379: 'QDVG.DE', IE000U9ODG19: '5J50.DE',
-  US29415C1018: 'EOSE', US92343V1044: 'VZ', IE00BZCQB185: 'QDV5.DE', NL0000888691: 'AMG.AS'
+  IE000LEIJUY9: 'AWHD.DE', US29415C1018: 'EOSE', US92343V1044: 'VZ', IE00BZCQB185: 'QDV5.DE', NL0000888691: 'AMG.AS'
 };
 function csvRegels(tekst) {
   var regels = [], rij = [], veld = '', q = false, sep = /^[^\n]*;/.test(tekst) ? ';' : ',';
@@ -1519,6 +1546,7 @@ if (!st && (oudeLink || oud)) banners.unshift('De portefeuille werkt nu met aant
 if (oud && oud.log && oud.log.length) banners.push('Eerder ingevoerd in euro\'s, voer dit zo nodig opnieuw in met aantal en prijs: ' + oud.log.map(function (r) { return (r.n || r.t) + ' ' + EUR.format(r.b); }).join(', ') + '.');
 el('banners').innerHTML = banners.map(function (m) { return '<p class="banner">' + esc(m) + '</p>'; }).join('');
 el('voet').textContent = 'Niet meegenomen: ' + (D.gemist.join(', ') || 'geen') + '. Koersen van Yahoo Finance, zonder dividend. Scores zijn eigen vuistregels, geen persoonlijk advies.';
+koppel();
 toon();
 handel();
 ververs();
