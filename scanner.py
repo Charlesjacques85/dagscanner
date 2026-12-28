@@ -127,7 +127,7 @@ def verloop(c):
         return round(float((laatste / eerder.iloc[-1] - 1) * 100), 2) if len(eerder) else None
 
     begin_maand = datum.replace(day=1).normalize()
-    return dict(p=round(float(laatste), 6), d=sinds(c.iloc[:-1]), m=sinds(c[c.index < begin_maand]),
+    return dict(p=round(float(laatste), 6), dat=f"{datum:%Y-%m-%d}", d=sinds(c.iloc[:-1]), m=sinds(c[c.index < begin_maand]),
                 j=sinds(c[c.index < begin_maand.replace(month=1)]))
 
 
@@ -570,7 +570,7 @@ footer{color:var(--muted);font-size:.8rem;margin-top:28px}
 
   <section id="tab-portefeuille" role="tabpanel">
     <h2>Resultaat</h2>
-    <p class="hint">Waarden volgen de slotkoersen, elke werkdag. Dividend staat apart.</p>
+    <p class="hint">Tijdens beurstijd verversen de koersen ongeveer elk kwartier, met vertraging. Bitcoin is vrijwel direct. Dividend staat apart.</p>
     <div id="resultaat"></div>
     <h2>Rendement in grafiek</h2>
     <p class="hint" id="grafiek-uitleg"></p>
@@ -771,6 +771,7 @@ function balans() {
   var thema = [0, 1, 2, 3, 4].map(function (i) { return [POS[i][0], doel.e[i] / 100 * deel[0] - v(i)]; }).sort(function (a, b) { return b[1] - a[1]; })[0];
   el('balans').innerHTML = '<p class="num total">' + EUR.format(t) + '</p>' +
     (zonderKoers().length ? '<p class="sub">Zonder ' + esc(zonderKoers().join(', ')) + ': geen koers</p>' : '') +
+    (laatstLive ? '<p class="sub">Koersen bijgewerkt ' + klok(laatstLive) + '</p>' : '') +
     '<p class="sub">' + plus(dag, EUR.format) + ' laatste handelsdag' + (r.kosten ? ' · ' + plus(r.waarde - r.kosten, EUR.format) + (r.zonder ? ' op posities met GAK' : ' sinds aankoop') : '') + '</p>' +
     '<div class="bars" role="img" aria-label="' + esc(HOOFD.map(function (h, i) { return h[0] + ' ' + pct(100 * deel[i] / t); }).join(', ')) + '"><span>Nu</span><div class="bar">' + balk(function (i) { return 100 * deel[i] / t; }) + '</div><span>Doel</span><div class="bar goal">' + balk(function (i) { return doel.h[i]; }) + '</div></div>' +
     '<p class="legend">' + HOOFD.map(function (h, i) { return '<span style="--c:var(--' + h[1] + ')">' + esc(h[0]) + ' ' + Math.round(100 * deel[i] / t) + '%</span>'; }).join('') + '</p>' +
@@ -1085,7 +1086,7 @@ function positie(t) {
   var f = D.fund[t];
   var verloop = k ? [['Dag', k.d], ['Maand', k.m], ['Dit jaar', k.j]].filter(function (x) { return x[1] !== null; }).map(function (x) {
     return '<span>' + x[0] + ' <b class="c ' + kleur(x[1]) + '">' + plus(x[1], pct) + '</b></span>';
-  }).join('') : '<span>Geen live koers voor dit symbool.</span>';
+  }).join('') + (k.tijd ? '<span>koers ' + klok(k.tijd) + '</span>' : '') : '<span>Geen koers voor dit symbool.</span>';
   var feiten = [['GAK', p.k === null ? 'Onbekend' : EUR2.format(p.k / p.q)], ['Ingelegd', p.k === null ? 'Onbekend' : EUR.format(p.k)], ['Deel van totaal', pct(100 * w / totaal())], ['Sector', p.s]];
   return '<article class="card pos"><div class="head"><div class="who"><h3>' + esc(p.n) + '</h3><p class="meta">' + AANTAL.format(p.q) + ' × ' + (pr === null ? 'onbekend' : EUR2.format(pr)) + '</p></div>' +
     '<div class="rsi"><span class="num" style="font-size:1.25rem">' + EUR.format(w) + '</span>' +
@@ -1180,6 +1181,64 @@ function zone(input) {
   o.className = 'verdict ' + r[0];
   o.textContent = r[1];
 }
+
+/* actuele koersen: live.json (elk kwartier, vertraagd) en Bitcoin rechtstreeks */
+var LIVE = 'https://raw.githubusercontent.com/Charlesjacques85/dagscanner/live/live.json';
+var BTC_LIVE = 'https://api.coinbase.com/v2/prices/BTC-EUR/spot';
+var SLOT = JSON.parse(JSON.stringify(K)), laatstLive = null;
+function klok(tijd) {
+  var x = new Date(tijd), t = x.toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'});
+  return x.toDateString() === new Date().toDateString() ? t : ('0' + x.getDate()).slice(-2) + '-' + ('0' + (x.getMonth() + 1)).slice(-2) + ' ' + t;
+}
+function neem(t, p, vorig, tijd) {
+  var s = SLOT[t];
+  if (!s || !(p > 0) || tijd.slice(0, 10) < s.dat) return false;
+  if (t !== 'BTC-EUR' && (p / s.p > 1.6 || p / s.p < 0.6)) return false; // duidelijke datafout
+  var f = p / s.p, mee = function (x) { return x === null ? null : 100 * ((1 + x / 100) * f - 1); };
+  K[t].p = p;
+  K[t].d = vorig > 0 ? 100 * (p / vorig - 1) : mee(s.d);
+  K[t].m = mee(s.m);
+  K[t].j = mee(s.j);
+  K[t].tijd = tijd;
+  if (!laatstLive || Date.parse(tijd) > Date.parse(laatstLive)) laatstLive = tijd;
+  return true;
+}
+function verversWeergave() {
+  balans(); resultaatKaart(); posities(); verdeling();
+  handelLive();
+}
+function handelLive() {
+  D.handel.forEach(function (k, i) {
+    var x = K[k.t], veld = el('dag' + i);
+    if (!x || !x.tijd || !veld || new Date(x.tijd).toDateString() !== new Date().toDateString()) return;
+    if (veld.value && veld.dataset.vanzelf !== veld.value) return; // zelf ingevuld: niet overschrijven
+    veld.value = veld.dataset.vanzelf = x.d.toFixed(1).replace('.', ',');
+    zone(veld);
+    var uitleg = veld.parentNode.previousElementSibling;
+    uitleg.textContent = 'Verandering sinds gisteren (%), koers van ' + klok(x.tijd);
+  });
+}
+function haal(url) { return fetch(url, {cache: 'no-store'}).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }); }
+function haalLive() {
+  haal(LIVE + '?t=' + Math.floor(Date.now() / 60000)).then(function (d) {
+    var raak = false;
+    Object.keys(d.k).forEach(function (t) { var q = d.k[t]; if (neem(t, q.p, q.vorig, q.tijd)) raak = true; });
+    if (raak) verversWeergave();
+  }).catch(function () {}); // geen live koersen: de slotkoersen blijven staan
+}
+function haalBtc() {
+  haal(BTC_LIVE).then(function (d) {
+    var nu = new Date().toISOString(), s = SLOT['BTC-EUR'];
+    if (s && neem('BTC-EUR', Number(d.data.amount), s.p, nu)) verversWeergave();
+  }).catch(function () {});
+}
+var rondes = 0;
+function ververs() {
+  if (document.hidden) return;
+  haalBtc();
+  if (rondes++ % 5 === 0) haalLive();
+}
+document.addEventListener('visibilitychange', function () { if (!document.hidden) { rondes = 0; ververs(); } });
 
 function toon() { balans(); wereld(); btc(); voorstel(); resultaatKaart(); grafiek(); dividend(); toekomst(); posities(); verdeling(); logboek(); }
 
@@ -1462,6 +1521,8 @@ el('banners').innerHTML = banners.map(function (m) { return '<p class="banner">'
 el('voet').textContent = 'Niet meegenomen: ' + (D.gemist.join(', ') || 'geen') + '. Koersen van Yahoo Finance, zonder dividend. Scores zijn eigen vuistregels, geen persoonlijk advies.';
 toon();
 handel();
+ververs();
+setInterval(ververs, 60000);
 var start = 'inleg';
 try { start = sessionStorage.getItem('tab') || start; } catch (e) {}
 kies(el('tab-' + start) ? start : 'inleg');
