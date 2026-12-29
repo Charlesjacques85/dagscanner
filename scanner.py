@@ -1191,28 +1191,24 @@ function handel() {
       nieuws(k.nieuws) + tvLink(k.t) + (signaal ? '<button class="primary breed" data-handel="' + esc(k.t) + '" data-naam="' + esc(k.naam) + '" data-dag="1">Gekocht, bewaak vandaag</button>' : '') + '</article>';
   }).join('');
 }
-/* verkoopmelding: je aankoop gaat alleen naar je eigen geheime ntfy-kanaal, zonder aantal */
+/* verkoopmelding: je deelt je aankoop zelf met je geheime ntfy-kanaal, zonder aantal */
 var kanaal = null;
 try { kanaal = localStorage.getItem('ntfy'); } catch (e) {}
 function meldingKaart() {
   el('melding').innerHTML = '<div class="card">' + (kanaal
-    ? '<p>Je geheime kanaal:</p><p style="overflow-wrap:anywhere"><b>' + esc(kanaal) + '</b></p><p class="meta">Abonneer je hierop in de app ntfy en zet het op GitHub als secret NTFY_TOPIC. Deel het met niemand.</p><button class="breed" data-ntfy="kopieer">Kopieer kanaal</button><button class="breed" data-ntfy="test">Stuur testmelding</button>'
+    ? '<p>Je geheime kanaal:</p><p style="overflow-wrap:anywhere"><b>' + esc(kanaal) + '</b></p><p class="meta">Abonneer je hierop in de app ntfy en zet het op GitHub als secret NTFY_TOPIC. Deel het met niemand.</p><p class="meta">Na een aankoop opent het deelmenu: kies ntfy, dan je kanaal, en verstuur. Binnen enkele minuten krijg je een bevestiging.</p><button class="breed" data-ntfy="kopieer">Kopieer kanaal</button><button class="breed" data-ntfy="test">Test de bewaking</button>'
     : '<p>Nog niet ingesteld. De app maakt een geheim kanaal voor je meldingen.</p><button class="primary breed" data-ntfy="maak">Maak kanaal</button>') + '</div>';
 }
-function naarNtfy(doel, tekst) {
-  var post = function (pad, body) {
-    return fetch('https://ntfy.sh/' + pad, {method: 'POST', body: body}).then(function (r) {
-      if (!r.ok) throw new Error(r.status === 429 ? 'te veel berichten, probeer later (429)' : 'foutcode ' + r.status + ' van ntfy');
-    }, function () { throw new Error(navigator.onLine === false ? 'geen internet' : 'geen verbinding met ntfy.sh, mogelijk geblokkeerd'); });
+// ntfy.sh weigert berichten vanuit een website, daarom verstuurt de ntfy-app ze via het deelmenu.
+function deel(tekst) {
+  var plak = function () {
+    navigator.clipboard.writeText(tekst).then(function () { toast('Gekopieerd. Plak het in de ntfy-app bij je kanaal.'); },
+      function () { window.prompt('Kopieer dit en verstuur het in de ntfy-app:', tekst); });
   };
-  // Lukt het gewone adres niet, dan nog eens via het hoofdadres.
-  return post(doel, tekst).catch(function () { return post('', JSON.stringify({topic: doel, message: tekst})); });
+  if (!navigator.share) return plak();
+  navigator.share({text: tekst}).catch(function (e) { if (e.name === 'AbortError') toast('Niet verstuurd: de bewaking is niet bijgewerkt'); else plak(); });
 }
-function bewaakBericht(wat, t, p, n) {
-  naarNtfy(kanaal + '-in', JSON.stringify({wat: wat, t: t, p: p, n: n}))
-    .then(function () { toast(wat === 'koop' ? 'Bewaking aangevraagd: ' + n : 'Bewaking gestopt: ' + n); })
-    .catch(function (e) { toast('Let op: bewaking niet bijgewerkt voor ' + n + ': ' + e.message); });
-}
+function bewaakBericht(wat, t, p, n) { deel(wat === 'koop' ? 'KOOP ' + t + ' ' + String(p).replace('.', ',') + ' ' + n : 'VERKOOP ' + t); }
 el('melding').addEventListener('click', function (ev) {
   var b = ev.target.closest('[data-ntfy]');
   if (!b) return;
@@ -1224,7 +1220,7 @@ el('melding').addEventListener('click', function (ev) {
     meldingKaart();
   } else if (b.dataset.ntfy === 'kopieer') {
     navigator.clipboard.writeText(kanaal).then(function () { toast('Gekopieerd'); }, function () { toast('Kopiëren lukt niet, selecteer de tekst'); });
-  } else naarNtfy(kanaal, 'Testmelding van Dagscanner').then(function () { toast('Testmelding verstuurd'); }, function (e) { toast('Mislukt: ' + e.message); });
+  } else deel('TEST');
 });
 meldingKaart();
 function zone(input) {

@@ -1,6 +1,7 @@
 """Bewaakt aandelen die je vandaag kocht en stuurt een verkoopmelding via ntfy.
 
-De app zet een aankoop op het geheime kanaal <NTFY_TOPIC>-in; de melding gaat naar <NTFY_TOPIC>.
+Je deelt een aankoop vanuit de app met je geheime kanaal NTFY_TOPIC ("KOOP ASML.AS 950,5 ASML").
+De bewaking bevestigt dat op hetzelfde kanaal en stuurt daar later de verkoopmelding.
 Er staat bewust niets over aankopen in het logboek: deze repo is openbaar.
 """
 import datetime as dt
@@ -69,38 +70,52 @@ def lees(kanaal):
         return [json.loads(x) for x in r.read().decode().splitlines() if x.strip()]
 
 
-def stuur(kanaal, titel, bericht, tags):
-    data = json.dumps(dict(topic=kanaal, title=titel, message=bericht, priority=5, tags=tags)).encode()
+def stuur(kanaal, titel, bericht, tags, prioriteit=5):
+    data = json.dumps(dict(topic=kanaal, title=titel, message=bericht, priority=prioriteit, tags=tags)).encode()
     with urllib.request.urlopen(urllib.request.Request(SERVER, data=data), timeout=30) as r:
         r.read()
 
 
-def open_posities(berichten, gemeld, dag):
-    """Aankopen van vandaag die niet verkocht of al gemeld zijn. Invoer van buiten: streng controleren."""
-    uit = {}
+REGEL = re.compile(r"(KOOP|VERKOOP|TEST)(?: ([A-Z0-9.\-]{1,15}))?(?: (\d{1,9}(?:[.,]\d{1,10})?))?(?: (.{1,60}))?", re.S)
+
+
+def opdrachten(berichten, dag):
+    """(wat, symbool, prijs, naam, tijd, id) van vandaag. Invoer van buiten: streng controleren."""
     for b in berichten:
-        if b.get("event") != "message":
-            continue
-        try:
-            x = json.loads(b["message"])
-            t, p, wat = str(x["t"]), float(x.get("p") or 0), x["wat"]
-        except (ValueError, KeyError, TypeError):
+        m = REGEL.fullmatch(str(b.get("message", "")).strip()) if b.get("event") == "message" else None
+        if not m or b.get("tags"):
             continue
         tijd = dt.datetime.fromtimestamp(b["time"], dt.timezone.utc)
-        if tijd.astimezone(NL).date() != dag or not re.fullmatch(r"[A-Z0-9.\-]{1,15}", t):
-            continue
-        if wat == "verkoop":
+        if tijd.astimezone(NL).date() == dag:
+            wat, t, p, naam = m.groups()
+            yield wat, t, float((p or "0").replace(",", ".")), naam or t, tijd, b["id"]
+
+
+def open_posities(berichten, gemeld, dag):
+    """Aankopen van vandaag die niet verkocht of al gemeld zijn."""
+    uit = {}
+    for wat, t, p, naam, tijd, id_ in opdrachten(berichten, dag):
+        if wat == "VERKOOP":
             uit.pop(t, None)
-        elif wat == "koop" and p > 0:
-            uit[t] = dict(p=p, tijd=tijd, id=b["id"], naam=str(x.get("n") or t)[:60])
+        elif wat == "KOOP" and t and p > 0:
+            uit[t] = dict(p=p, tijd=tijd, id=id_, naam=naam)
     return {t: k for t, k in uit.items() if k["id"] not in gemeld}
 
 
 def ronde(kanaal, dag, nu):
     import yfinance as yf
 
-    gemeld = {tag for b in lees(kanaal) for tag in b.get("tags", [])}
-    for t, k in open_posities(lees(kanaal + "-in"), gemeld, dag).items():
+    berichten = lees(kanaal)
+    gemeld = {tag for b in berichten for tag in b.get("tags", [])}
+    posities = open_posities(berichten, gemeld, dag)
+    for wat, t, p, naam, _, id_ in opdrachten(berichten, dag):
+        if "ok-" + id_ in gemeld:
+            continue
+        if wat == "TEST":
+            stuur(kanaal, "Bewaking werkt", "De bewaking leest je kanaal en kan je meldingen sturen.", ["ok-" + id_], 3)
+        elif wat == "KOOP" and t in posities and posities[t]["id"] == id_:
+            stuur(kanaal, f"Bewaking gestart: {naam}", f"Aankoopprijs {p:.2f} euro. Je krijgt vandaag bericht als je zou moeten verkopen.".replace(".", ",", 1), ["ok-" + id_], 3)
+    for t, k in posities.items():
         dagen = yf.Ticker(t).history(period="2y", auto_adjust=False)
         dagen = dagen[[d.date() < dag for d in dagen.index]]
         bars = yf.Ticker(t).history(period="1d", interval="5m", auto_adjust=False)
