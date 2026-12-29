@@ -1,0 +1,25 @@
+name: Verkoopbewaking
+on:
+  schedule:   # UTC; elke run duurt tot 5,8 uur en neemt de vorige over
+    - cron: "40 6 * * 1-5"
+    - cron: "10 12 * * 1-5"
+    - cron: "40 17 * * 1-5"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: bewaak
+  cancel-in-progress: true
+jobs:
+  bewaak:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install yfinance pandas
+      - run: python bewaak.py
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}

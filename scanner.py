@@ -493,6 +493,7 @@ button.primary{background:var(--accent);border-color:var(--accent);color:var(--a
 .row .mini{grid-column:1/-1;justify-self:start;min-height:38px;margin-top:10px;font-size:.85rem}
 
 .breed{width:100%;margin-top:12px}
+.tv{display:inline-flex;align-items:center;min-height:44px;margin-top:8px;color:inherit;text-decoration:underline;text-underline-offset:3px}
 .card>.primary.breed{margin-top:14px}
 .c.go,.c.wait,.c.stop,.c.none{color:var(--c)}
 .verloop{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:10px;font-size:.85rem;color:var(--muted)}
@@ -602,8 +603,10 @@ footer{color:var(--muted);font-size:.8rem;margin-top:28px}
 
   <section id="tab-handel" role="tabpanel">
     <h2>Handelskandidaten</h2>
-    <p class="hint">Voor enkele dagen, niet voor één dag. Verkoop bij een slot boven het 5-daags gemiddelde. Niet getest op rendement.</p>
+    <p class="hint">Koop alleen binnen de instapzone. Voer je aankoop hier in, dan krijg je dezelfde dag een verkoopmelding bij de winstgrens, de verliesgrens of een halfuur voor het slot. Koersen kunnen een kwartier achterlopen. Geen advies.</p>
     <div id="handel"></div>
+    <h2>Verkoopmelding</h2>
+    <div id="melding"></div>
   </section>
 
   <footer id="voet"></footer>
@@ -626,6 +629,7 @@ footer{color:var(--muted);font-size:.8rem;margin-top:28px}
     <input id="fonds" list="fondsen" autocomplete="off" placeholder="Zoek op naam of symbool">
     <datalist id="fondsen"></datalist>
     <p class="meta" id="koop-info"></p>
+    <label id="bewaakrij" hidden><input type="checkbox" id="bewaak" style="width:auto;min-height:0"> Vandaag bewaken en verkoop melden</label>
     <div id="nieuwfonds" hidden>
       <p class="banner">Dit symbool heeft nog geen live koers. Zet het in volglijst.txt op GitHub; tot dan telt je aankoopprijs.</p>
       <label for="groep">Soort</label>
@@ -755,6 +759,21 @@ function facts(f) {
   if (!f.length) return '';
   return '<dl class="facts">' + f.map(function (x) { return '<div><dt>' + esc(x[0]) + '</dt><dd' + (x[2] ? ' class="c ' + x[2] + '"' : '') + '>' + esc(x[1]) + '</dd></div>'; }).join('') + '</dl>';
 }
+// Yahoo-symbool naar TradingView; de link opent de grafiek in je eigen TradingView.
+var TV_BEURS = {AS: 'EURONEXT', PA: 'EURONEXT', BR: 'EURONEXT', DE: 'XETR', MC: 'BME', MI: 'MIL', SW: 'SIX', CO: 'OMXCOP', ST: 'OMXSTO', L: 'LSE'};
+function tvSymbool(t) {
+  if (t === 'BTC-EUR') return 'COINBASE:BTCEUR';
+  var i = t.lastIndexOf('.');
+  if (i < 0) return t.replace('-', '.');
+  var beurs = TV_BEURS[t.slice(i + 1)], kort = t.slice(0, i).replace('-', '_');
+  if (!beurs) return null;
+  // Londen: symbolen van twee letters krijgen bij TradingView een punt (BP. en BA.).
+  return beurs + ':' + kort + (beurs === 'LSE' && kort.length === 2 ? '.' : '');
+}
+function tvLink(t) {
+  var s = tvSymbool(t);
+  return s ? '<a class="tv" href="https://www.tradingview.com/chart/?symbol=' + encodeURIComponent(s) + '" target="_blank" rel="noopener">Grafiek op TradingView</a>' : '';
+}
 function meter(label, w) { return '<span>' + label + '</span><span class="meter"><i style="width:' + w + '%"></i></span><b>' + w + '</b>'; }
 function leeg(tekst, knop) { return '<div class="card"><p>' + tekst + '</p>' + (knop ? '<button class="primary" data-handel="">Voer je eerste aankoop in</button>' : '') + '</div>'; }
 
@@ -787,7 +806,7 @@ function wereld() {
   var teken = w.niveau === 2 ? seal('GOUD') : w.niveau === 1 ? light('wait', 'Lichte kans') : light('none', 'Gewoon inleggen');
   el('wereld').innerHTML = '<article class="card' + (w.niveau === 2 ? ' gold' : '') + '"><div class="head"><div class="who"><h3>Wereld-ETF</h3><p class="meta">VWCE, FTSE All-World</p></div>' +
     (w.koers ? '<div class="rsi"><span class="num" style="font-size:1.35rem">' + esc(w.koers) + '</span><small>slot ' + esc(w.datum) + '</small></div>' : '') + '</div>' + teken +
-    (w.koers ? '<p class="meta">' + w.top + '% onder de jaartop, RSI ' + w.rsi + '</p>' : '<p class="meta">Geen actuele koers.</p>') + koopknop('VWCE.DE', 'Wereld-ETF') + '</article>';
+    (w.koers ? '<p class="meta">' + w.top + '% onder de jaartop, RSI ' + w.rsi + '</p>' : '<p class="meta">Geen actuele koers.</p>') + tvLink('VWCE.DE') + koopknop('VWCE.DE', 'Wereld-ETF') + '</article>';
 }
 function btc() {
   var b = D.btc, t = totaal(), doel = doelen().h[2];
@@ -802,7 +821,7 @@ function btc() {
   el('btc').innerHTML = '<article class="card' + (b.niveau === 'goud' && !vol ? ' gold' : '') + '">' + kop +
     '<p class="meta" style="margin-top:12px">Koerssignaal</p>' + (b.niveau === 'goud' ? seal('GOUD') : light(b.niveau, tekst)) +
     (advies ? '<p class="meta" style="margin-top:12px">Jouw balans</p>' + advies : '') +
-    facts([['Onder jaartop', b.top + '%'], ['RSI (14 dagen)', b.rsi], ['Tegenover 200 dagen', b.gem]]) + koopknop('BTC-EUR', 'Bitcoin', vol ? '' : 'primary') + '</article>';
+    facts([['Onder jaartop', b.top + '%'], ['RSI (14 dagen)', b.rsi], ['Tegenover 200 dagen', b.gem]]) + tvLink('BTC-EUR') + koopknop('BTC-EUR', 'Bitcoin', vol ? '' : 'primary') + '</article>';
 }
 function isGoud(k) { return k.score >= 80 && k.instap >= 75 && k.fund >= 70; }
 function voorstel() {
@@ -829,7 +848,7 @@ function voorstel() {
       '<div class="meters">' + meter('Instapmoment', k.instap) + meter('Fundamenteel', k.fund) + '</div>' +
       (t ? '<p class="meta" style="margin-top:10px">' + esc(k.sector) + ' is nu ' + pct(sectorDeel(k.sector)) + ' van je portefeuille.</p>' : '') +
       facts(k.cijfers.concat([['Onder jaartop', k.top + '%'], ['RSI (14 dagen)', k.rsi], ['Slot ' + k.datum, k.koers]])) +
-      nieuws(k.nieuws) + koopknop(k.t, k.naam) + '</article>';
+      nieuws(k.nieuws) + tvLink(k.t) + koopknop(k.t, k.naam) + '</article>';
   }).join('');
 }
 
@@ -1094,7 +1113,7 @@ function positie(t) {
     (winst === null ? '<small>GAK ontbreekt</small>' : '<b class="c ' + kleur(winst) + '">' + plus(winst, EUR.format) + (p.k ? ' (' + plus(100 * winst / p.k, pct) + ')' : '') + '</b>') + '</div></div>' +
     '<p class="verloop">' + verloop + '</p>' +
     '<details data-open="' + esc(t) + '"><summary>Details</summary>' + facts(feiten) +
-    (f && f.score !== null ? '<p class="meta" style="margin-top:12px">Fundamenteel ' + f.score + ' van 100</p>' + facts(f.cijfers) : '') +
+    (f && f.score !== null ? '<p class="meta" style="margin-top:12px">Fundamenteel ' + f.score + ' van 100</p>' + facts(f.cijfers) : '') + tvLink(t) +
     '<div class="actions gelijk"><button data-handel="' + esc(t) + '">Koop of verkoop</button>' + (st.tx.some(function (r) { return r.imp && r.t === t; }) ? '' : '<button data-wijzig="' + esc(t) + '">Aanpassen</button>') + '</div></details></article>';
 }
 function posities() {
@@ -1154,7 +1173,7 @@ function toekomst() {
       deel('Wat komt eraan', k.komt) + deel('De rol van dit bedrijf', k.rol) +
       '<h4>Vraag door technologie: ' + esc(k.vraag) + '</h4><p>' + esc(k.waarom) + '</p>' + deel('Om te volgen', k.volg) + deel('Wat kan misgaan', k.risico) +
       facts(f) + '<details><summary>Bronnen</summary><ul>' + k.bron.map(function (b) { return '<li><a href="' + esc(b[1]) + '" target="_blank" rel="noopener">' + esc(b[0]) + '</a></li>'; }).join('') + '</ul></details>' +
-      nieuws(k.nieuws) + koopknop(k.t, x ? x.n : k.zoek, '') + '</article>';
+      nieuws(k.nieuws) + tvLink(k.t) + koopknop(k.t, x ? x.n : k.zoek, '') + '</article>';
   }).join('');
 }
 
@@ -1169,9 +1188,39 @@ function handel() {
       '<div class="rsi ' + cls + '"><span class="num">' + (k.rsi < 1 ? '&lt;1' : Math.round(k.rsi)) + '</span><small>RSI 2 dagen</small></div></div>' +
       facts([['Slot ' + k.datum, k.koers], ['Tot 5-daags gem.', k.sma], ['Dagbeweging (ATR)', k.atrT], ['Kwartaalcijfers', k.cijfers]]) +
       (signaal ? '<label for="dag' + i + '">Verandering bij opening (%)</label><div class="entry"><button type="button" data-teken="dag' + i + '" aria-label="Wissel plus en min">±</button><input id="dag' + i + '" data-zone="' + i + '" inputmode="decimal" autocomplete="off" placeholder="uit DEGIRO, bv. -0,8"></div><p class="verdict" aria-live="polite"></p>' : '') +
-      nieuws(k.nieuws) + '</article>';
+      nieuws(k.nieuws) + tvLink(k.t) + (signaal ? '<button class="primary breed" data-handel="' + esc(k.t) + '" data-naam="' + esc(k.naam) + '" data-dag="1">Gekocht, bewaak vandaag</button>' : '') + '</article>';
   }).join('');
 }
+/* verkoopmelding: je aankoop gaat alleen naar je eigen geheime ntfy-kanaal, zonder aantal */
+var kanaal = null;
+try { kanaal = localStorage.getItem('ntfy'); } catch (e) {}
+function meldingKaart() {
+  el('melding').innerHTML = '<div class="card">' + (kanaal
+    ? '<p>Je geheime kanaal:</p><p style="overflow-wrap:anywhere"><b>' + esc(kanaal) + '</b></p><p class="meta">Abonneer je hierop in de app ntfy en zet het op GitHub als secret NTFY_TOPIC. Deel het met niemand.</p><button class="breed" data-ntfy="kopieer">Kopieer kanaal</button><button class="breed" data-ntfy="test">Stuur testmelding</button>'
+    : '<p>Nog niet ingesteld. De app maakt een geheim kanaal voor je meldingen.</p><button class="primary breed" data-ntfy="maak">Maak kanaal</button>') + '</div>';
+}
+function naarNtfy(doel, tekst) {
+  return fetch('https://ntfy.sh/' + doel, {method: 'POST', body: tekst}).then(function (r) { if (!r.ok) throw new Error(r.status); });
+}
+function bewaakBericht(wat, t, p, n) {
+  naarNtfy(kanaal + '-in', JSON.stringify({wat: wat, t: t, p: p, n: n}))
+    .then(function () { toast(wat === 'koop' ? 'Bewaking aangevraagd: ' + n : 'Bewaking gestopt: ' + n); })
+    .catch(function () { toast('Let op: bewaking niet bijgewerkt voor ' + n); });
+}
+el('melding').addEventListener('click', function (ev) {
+  var b = ev.target.closest('[data-ntfy]');
+  if (!b) return;
+  if (b.dataset.ntfy === 'maak') {
+    var a = new Uint8Array(16);
+    crypto.getRandomValues(a);
+    kanaal = 'dagscanner-' + Array.from(a, function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+    try { localStorage.setItem('ntfy', kanaal); } catch (e) {}
+    meldingKaart();
+  } else if (b.dataset.ntfy === 'kopieer') {
+    navigator.clipboard.writeText(kanaal).then(function () { toast('Gekopieerd'); }, function () { toast('Kopiëren lukt niet, selecteer de tekst'); });
+  } else naarNtfy(kanaal, 'Testmelding van Dagscanner').then(function () { toast('Testmelding verstuurd'); }, function () { toast('Versturen mislukt'); });
+});
+meldingKaart();
 function zone(input) {
   var k = D.handel[input.dataset.zone], x = getal(input.value), o = input.parentNode.nextElementSibling, r;
   if (isNaN(x)) r = ['none', ''];
@@ -1306,7 +1355,7 @@ function zetKant(x) {
   el('kant-koop').setAttribute('aria-pressed', !x);
   el('kant-verkoop').setAttribute('aria-pressed', x);
 }
-function handelen(t, naam) {
+function handelen(t, naam, dag) {
   zetKant(false);
   el('fonds').value = t ? ((K[t] ? K[t].n : (st && st.pos[t] ? st.pos[t].n : naam)) + ' (' + t + ')') : '';
   el('aantal').value = ''; el('prijs').value = ''; el('kosten').value = ''; el('koop-fout').textContent = '';
@@ -1316,6 +1365,7 @@ function handelen(t, naam) {
   el('sector').innerHTML = sectoren.map(function (s) { return '<option>' + esc(s) + '</option>'; }).join('') + '<option value="+">Nieuwe sector…</option>';
   el('sector').value = 'Overig'; el('nieuwesector').value = ''; el('groep').value = '5';
   soortKeuze(true);
+  el('bewaak').checked = !!(kanaal && dag); el('bewaakrij').hidden = !kanaal;
   open_(el('koop'));
 }
 el('koop').querySelector('form').addEventListener('submit', function (ev) {
@@ -1359,6 +1409,10 @@ el('koop').querySelector('form').addEventListener('submit', function (ev) {
   r.g = had.g;
   st.tx.push(r);
   bewaar(); sluit(el('koop')); toon(); toast((verkoop ? 'Verkocht: ' : 'Gekocht: ') + r.n);
+  if (kanaal && datum === vandaagIso()) {
+    if (verkoop) { if (!st.pos[t]) bewaakBericht('verkoop', t, 0, r.n); }
+    else if (el('bewaak').checked) bewaakBericht('koop', t, p, r.n);
+  }
 });
 
 /* DEGIRO-import: het bestand wordt alleen op dit toestel gelezen. */
@@ -1506,7 +1560,7 @@ document.addEventListener('click', function (ev) {
   if (d.tab) { kies(d.tab); window.scrollTo(0, 0); }
   else if (d.periode) { periode = d.periode; try { sessionStorage.setItem('periode', periode); } catch (e) {} grafiek(); }
   else if (b.hasAttribute('data-import')) el('bestand').click();
-  else if (d.handel !== undefined) handelen(d.handel, d.naam);
+  else if (d.handel !== undefined) handelen(d.handel, d.naam, d.dag);
   else if (d.kant) zetKant(d.kant === 'verkoop');
   else if (d.wijzig) bewerk(d.wijzig);
   else if (b.hasAttribute('data-doelen')) { if (!st) st = leeg_(); bewerk(null); }
