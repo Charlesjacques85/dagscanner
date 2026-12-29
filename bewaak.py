@@ -126,6 +126,7 @@ def main():
     if not re.fullmatch(r"[A-Za-z0-9_-]{20,60}", kanaal):
         print("NTFY_TOPIC ontbreekt; bewaking staat uit.")
         return
+    gelukt = False
     begin, dag = time.time(), dt.datetime.now(NL).date()
     while time.time() - begin < 345 * 60:
         nu = dt.datetime.now(NL)
@@ -134,7 +135,11 @@ def main():
         try:
             ronde(kanaal, dag, nu)
         except Exception as e:  # een mislukte ronde mag de bewaking niet stoppen
-            print("Ronde mislukt:", type(e).__name__)
+            print(f"{nu:%H:%M} ronde mislukt: {type(e).__name__} {getattr(e, 'code', '')}", flush=True)
+        else:
+            if not gelukt:
+                print(f"{nu:%H:%M} verbinding met ntfy werkt", flush=True)
+            gelukt = True
         time.sleep(WACHT)
 
 

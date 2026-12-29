@@ -1200,12 +1200,18 @@ function meldingKaart() {
     : '<p>Nog niet ingesteld. De app maakt een geheim kanaal voor je meldingen.</p><button class="primary breed" data-ntfy="maak">Maak kanaal</button>') + '</div>';
 }
 function naarNtfy(doel, tekst) {
-  return fetch('https://ntfy.sh/' + doel, {method: 'POST', body: tekst}).then(function (r) { if (!r.ok) throw new Error(r.status); });
+  var post = function (pad, body) {
+    return fetch('https://ntfy.sh/' + pad, {method: 'POST', body: body}).then(function (r) {
+      if (!r.ok) throw new Error(r.status === 429 ? 'te veel berichten, probeer later (429)' : 'foutcode ' + r.status + ' van ntfy');
+    }, function () { throw new Error(navigator.onLine === false ? 'geen internet' : 'geen verbinding met ntfy.sh, mogelijk geblokkeerd'); });
+  };
+  // Lukt het gewone adres niet, dan nog eens via het hoofdadres.
+  return post(doel, tekst).catch(function () { return post('', JSON.stringify({topic: doel, message: tekst})); });
 }
 function bewaakBericht(wat, t, p, n) {
   naarNtfy(kanaal + '-in', JSON.stringify({wat: wat, t: t, p: p, n: n}))
     .then(function () { toast(wat === 'koop' ? 'Bewaking aangevraagd: ' + n : 'Bewaking gestopt: ' + n); })
-    .catch(function () { toast('Let op: bewaking niet bijgewerkt voor ' + n); });
+    .catch(function (e) { toast('Let op: bewaking niet bijgewerkt voor ' + n + ': ' + e.message); });
 }
 el('melding').addEventListener('click', function (ev) {
   var b = ev.target.closest('[data-ntfy]');
@@ -1218,7 +1224,7 @@ el('melding').addEventListener('click', function (ev) {
     meldingKaart();
   } else if (b.dataset.ntfy === 'kopieer') {
     navigator.clipboard.writeText(kanaal).then(function () { toast('Gekopieerd'); }, function () { toast('Kopiëren lukt niet, selecteer de tekst'); });
-  } else naarNtfy(kanaal, 'Testmelding van Dagscanner').then(function () { toast('Testmelding verstuurd'); }, function () { toast('Versturen mislukt'); });
+  } else naarNtfy(kanaal, 'Testmelding van Dagscanner').then(function () { toast('Testmelding verstuurd'); }, function (e) { toast('Mislukt: ' + e.message); });
 });
 meldingKaart();
 function zone(input) {
