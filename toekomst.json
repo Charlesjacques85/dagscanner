@@ -1,6 +1,6 @@
 {
-  "stand": "26-12-2026",
-  "wijzigingen": "Alle vijf houden dezelfde beoordeling. Aangevuld met nieuws dat nog ontbrak: het versnelde bouwplan van Centrus, de nieuwe strategie van Arcadis en nieuwe afspraken van NKT in Denemarken.",
+  "stand": "02-01-2027",
+  "wijzigingen": "Rustige feestweek: alle vijf houden dezelfde beoordeling. Nieuw zijn een dijkopdracht in Limburg voor Arcadis en, bij Umicore, een nog ontbrekend bericht van begin december over licht gestegen loodwaarden rond de fabriek in Hoboken.",
   "bedrijven": [
     {
       "t": "NKT.CO",
@@ -62,7 +62,7 @@
       "beurs": "Amsterdam",
       "thema": "Water en aanpassen aan het klimaat",
       "komt": "Overheden en bedrijven moeten investeren in waterbeheer, dijken, energienetten en nieuwe fabrieken.",
-      "rol": "Arcadis ontwerpt en begeleidt zulke projecten. In het derde kwartaal groeide de orderinstroom organisch met 11,9%, met sterke vraag in energie en water en grote opdrachten voor chipfabrieken.",
+      "rol": "Arcadis ontwerpt en begeleidt zulke projecten. In het derde kwartaal groeide de orderinstroom organisch met 11,9%, met sterke vraag in energie en water en grote opdrachten voor chipfabrieken. Eind december kreeg het met Witteveen+Bos ook een raamcontract om dijken in Limburg te beoordelen (samen geschat 2,34 miljoen euro).",
       "vraag": "Toenemend",
       "waarom": "Orders voor energie, water en chipfabrieken groeien, al is de totale groei nog bescheiden. Voor 2027-2029 mikt Arcadis op gemiddelde enkelcijferige groei per jaar.",
       "volg": "De nieuwe strategie: verkoop van het grootste deel van de architectuurtak en de activiteiten in China, ongeveer 1.000 voltijdbanen minder in 2027 en hogere marges.",
@@ -71,6 +71,10 @@
         [
           "Kwartaalbericht Q3 2026",
           "https://www.globenewswire.com/news-release/2026/10/28/3389863/0/en/arcadis-q3-2026-trading-update-accelerating-growth-and-improved-profitability.html"
+        ],
+        [
+          "Dijkopdracht Limburg (28 december)",
+          "https://www.infrasite.nl/waterbouw-deltas/2026/12/28/arcadis-en-witteveenbos-gaan-limburgse-dijken-beoordelen-op-veiligheid/"
         ],
         [
           "Strategie 2027-2029",
@@ -114,11 +118,15 @@
       "vraag": "Onzeker",
       "waarom": "De behoefte aan teruggewonnen metalen neemt toe, maar de resultaten hangen sterk af van metaalprijzen en de verbouwing loopt tot 2030.",
       "volg": "Vergunningen en de verbouwing tussen 2027 en 2030.",
-      "risico": "Resultaten hangen aan metaalprijzen. De uitzonderlijk goede eerste helft van 2026 herhaalt zich volgens het bedrijf niet. Er verdwijnen tot 350 banen.",
+      "risico": "Resultaten hangen aan metaalprijzen. De uitzonderlijk goede eerste helft van 2026 herhaalt zich volgens het bedrijf niet. Er verdwijnen tot 350 banen. Rond Hoboken steeg de gemiddelde loodwaarde in het bloed van kinderen in het najaar van 2026 licht (van 1,96 in het voorjaar naar 2,28 microgram per deciliter).",
       "bron": [
         [
           "Bericht investering",
           "https://www.umicore.com/en/media/newsroom/umicore-to-invest-450-million-euros-for-growth/"
+        ],
+        [
+          "Loodwaarden Hoboken (2 december)",
+          "https://www.made-in.be/antwerpen/loodwaarden-bij-kinderen-rond-umicore-in-hoboken-licht-gestegen-metaalbedrijf-plant-bijkomende-investeringen/"
         ]
       ]
     }
